@@ -256,6 +256,9 @@ def _guarded(fn, *args) -> None:
     except SystemExit as e:
         if e.code not in (None, 0):
             console.print(f"[red]{escape(str(e.code))}[/]")
+    except Exception as e:  # a bug or a network failure shouldn't close the app
+        console.print(f"[red]Something went wrong: {escape(type(e).__name__)}: {escape(str(e))}[/]\n"
+                      "[dim]Finished work is saved. Run `jobagent` from a terminal to see the full error.[/]")
 
 
 # ------------------------------------------------------------------ main screen
@@ -719,8 +722,8 @@ def _pick_email_model(cfg) -> None:
     current = str(cfg.get("llm.email_model", "") or "")
     items = [(str(i), escape(n), "← in use" if n == current else "") for i, n in enumerate(names, 1)]
     items.append(("s", "Same as main model", "← in use" if not current else ""))
-    console.print("\n[bold]Email-reading model[/] [dim](pulls job titles, companies and links out of LinkedIn "
-                  "and Indeed alert emails. It runs on every email, so a small, fast model fits here.)[/]")
+    console.print("\n[bold]Email-reading model[/] [dim](backup only: reads a LinkedIn or Indeed alert "
+                  "email whose layout the built-in reader doesn't know. A small, fast model fits here.)[/]")
     _menu(items + [("b", "Back", "")])
     c = _ask("Choose", [k for k, *_ in items] + ["b"])
     if c == "b":

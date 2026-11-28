@@ -115,3 +115,49 @@ def test_only_counting_kinds_become_problems(monkeypatch):
     monkeypatch.setattr(tailor.llm, "ask_json", lambda *a, **k: flagged)
     problems, claims = tailor._verify(BASE, BASE, "", {"title": "Analyst", "company": "Acme"})
     assert claims == ["6+ years in analytics"]    # boilerplate and fair rephrasing don't count
+
+
+def test_email_numbers_must_exist_in_base_or_the_job_title():
+    from job_agent.tailor import email_number_sentences
+    job = {"title": "Business Analyst 4A", "company": "Genpact"}
+    body = ("I cut report time by 40% using SQL views. I led 7 analysts at Acme.\n"
+            "I'd like to join as Business Analyst 4A.\nAsha Rao, +91-9000000000")
+    assert email_number_sentences(BASE, body, job) == [("7", "I led 7 analysts at Acme.")]
+
+
+def test_email_number_becomes_a_scrubbable_claim(monkeypatch):
+    from job_agent import tailor
+    monkeypatch.setattr(tailor.llm, "ask_json", lambda *a, **k: {"claims": []})
+    problems, claims = tailor._verify(BASE, BASE, "I have 5 years of SQL experience.",
+                                      {"title": "Analyst", "company": "Acme"})
+    assert claims == ["I have 5 years of SQL experience."]
+    assert sum("Number '5' in the email" in p for p in problems) == 1
+
+
+def test_render_skips_unknown_section_names(tmp_path: Path):
+    pdf = render.render(BASE, tmp_path / "r.pdf", section_order=["summary", "skils", "Experience"])
+    assert pdf.read_bytes()[:4] == b"%PDF"
+
+
+def test_board_lookup_never_matches_another_level(monkeypatch):
+    from job_agent.models import Job
+    from job_agent.sources import ats
+
+    def board(slug):
+        return [Job(id=f"greenhouse:{slug}:{i}", source="greenhouse", company="Acme", title=t, location="",
+                    url="", description="") for i, t in enumerate(["Business Analyst II", "Senior Data Analyst"])]
+    ats._board.cache_clear()
+    monkeypatch.setattr(ats, "greenhouse_jobs", board)
+    monkeypatch.setattr(ats, "lever_jobs", lambda slug: [])
+    assert ats.find_on_ats("Acme", "Business Analyst") is None    # 91% similar, but another posting
+    assert ats.find_on_ats("Acme", "Business Analyst II").title == "Business Analyst II"
+    ats._board.cache_clear()
+
+
+def test_email_must_be_a_real_signed_letter():
+    from job_agent.tailor import email_shape_problems
+    letter = ("I am writing to apply for the Data Analyst role at Acme. " * 6) + "\nBest regards,\nAsha Rao"
+    assert email_shape_problems(letter, "Asha Rao") == []
+    assert email_shape_problems("PLACEHOLDER", "Asha Rao")                       # what a cloud model returned
+    assert any("placeholder" in p for p in email_shape_problems(letter.replace("Acme", "[Company]"), "Asha Rao"))
+    assert any("signed" in p for p in email_shape_problems(letter.replace("Asha Rao", "Me"), "Asha Rao"))

@@ -104,3 +104,18 @@ def test_only_a_real_404_counts_as_no_board(monkeypatch):
     monkeypatch.setattr(ats, "lever_jobs", fake_board(503))   # Lever had a hiccup
     assert ats.company_has_board("Nowhere Ltd") is True       # so don't conclude anything
     ats._board.cache_clear(); ats._unsure.clear()
+
+
+def test_an_unexpected_error_fails_one_job_not_the_run(env, monkeypatch):
+    conn = db.connect()
+    _add(conn, "x")
+    _add(conn, "y", company="Other")
+
+    def broken_render(resume, path, *a, **k):
+        if "acme" in str(path).lower():
+            raise OSError("disk full")
+        return Path("/tmp/fake.pdf")
+    monkeypatch.setattr(render, "render", broken_render)
+    counts = pipeline.run(FakeCfg(), BASE, send=False, fetch=False, log=lambda *_: None)
+    assert counts == {"error": 1, "manual": 1}
+    assert "disk full" in db.get(conn, "x")["error"]

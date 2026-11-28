@@ -117,6 +117,10 @@ def process_safely(conn, cfg: Config, job, base: dict, log=None, *, label: str =
         db.update(conn, job["id"], status="error", error=str(e))
         ui.warn(f"  ✗ error: {e}"[:300])
         return "error"
+    except Exception as e:  # e.g. the PDF couldn't be written; Ctrl+C and SystemExit still stop the run
+        db.update(conn, job["id"], status="error", error=f"{type(e).__name__}: {e}")
+        ui.warn(f"  ✗ unexpected error: {type(e).__name__}: {e}"[:300])
+        return "error"
 
 
 def run(cfg: Config, base: dict, *, send: bool, fetch: bool = True, limit: int | None = None, log=None) -> dict:

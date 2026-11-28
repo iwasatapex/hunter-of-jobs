@@ -1,5 +1,6 @@
 import smtplib
 from email.message import EmailMessage
+from email.utils import formataddr
 from pathlib import Path
 
 from .config import ROOT, Config
@@ -24,9 +25,9 @@ def send_application(cfg: Config, to: str, subject: str, body: str, attachments:
     if not (cfg.gmail_address and cfg.gmail_app_password):
         raise RuntimeError("GMAIL_ADDRESS / GMAIL_APP_PASSWORD not set in .env")
     msg = EmailMessage()
-    msg["From"] = f"{cfg.get('candidate.name', '')} <{cfg.gmail_address}>"
+    msg["From"] = formataddr((str(cfg.get("candidate.name", "") or ""), cfg.gmail_address))  # quotes "Rao, Asha"
     msg["To"] = to
-    msg["Subject"] = subject
+    msg["Subject"] = " ".join((subject or "").split())  # a line break in a header makes the send fail
     if cfg.get("applying.bcc_yourself", True):
         msg["Bcc"] = cfg.gmail_address
     msg.set_content(body)

@@ -4,7 +4,7 @@ Fabrication guards, from cheapest to most thorough:
 1. Structure is locked in code: employers, titles, dates, education, contact details and
    certifications are always copied from the base resume, never from the model.
 2. Skills must already exist in the base resume.
-3. Every number in the tailored text must already appear in the base resume.
+3. Every number in the tailored resume and email must already appear in the base resume.
 4. A second Claude pass checks every claim against the base resume.
 If a check fails, the model gets one retry with the problems listed; after that the job is
 marked as an error and nothing is sent.
@@ -94,6 +94,26 @@ class TailorError(RuntimeError):
     pass
 
 
+_PLACEHOLDER_RE = re.compile(r"placeholder|lorem ipsum|\bTODO\b|\bTBD\b|\[[^\]]{0,40}\]|<[^>]{0,40}>|\{[^}]{0,40}\}"
+                             r"|\b(your|candidate|company|hiring manager)'?s? name\b", re.I)
+
+
+def email_shape_problems(body: str, candidate_name: str) -> list[str]:
+    """The email is sent to employers as written, so it must be a real letter. A model once
+    returned the single word "PLACEHOLDER", which the fact-check passes: it makes no claim."""
+    problems = []
+    words = len((body or "").split())
+    if words < 50:
+        problems.append(f"The email body is {words} words; write the full 90-150 word email")
+    m = _PLACEHOLDER_RE.search(body or "")
+    if m:
+        problems.append(f"The email contains placeholder text '{m.group()}'; write real text")
+    last = (candidate_name or "").split()[-1:] or [""]
+    if words >= 50 and last[0] and last[0].lower() not in (body or "")[-200:].lower():
+        problems.append(f"The email must be signed with the candidate's name ({candidate_name})")
+    return problems
+
+
 def _skill_set(resume: dict) -> set[str]:
     return {i.strip().lower() for group in resume["skills"] for i in group["items"]}
 
@@ -139,6 +159,23 @@ def numbers_not_in_base(base: dict, tailored: dict) -> list[str]:
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]?")
 
 
+def email_number_sentences(base: dict, body: str, job) -> list[tuple[str, str]]:
+    """(number, sentence) for each email sentence with a number that isn't in the base resume or
+    the job's own title/company ("Analyst 4A"). The email goes to employers, so it gets the same
+    rule as the resume. A phone number written differently ("+91-98765 43210") still matches."""
+    allowed = set(NUMBER_RE.findall(json.dumps(base, ensure_ascii=False)))
+    allowed |= set(NUMBER_RE.findall(f"{job['title']} {job['company']}"))
+    phone = re.sub(r"\D", "", str((base.get("contact") or {}).get("phone") or ""))
+    out = []
+    for m in _SENTENCE_RE.finditer(body or ""):
+        for n in NUMBER_RE.findall(m.group()):
+            digits = re.sub(r"\D", "", n)
+            if n not in allowed and not (phone and len(digits) >= 6 and digits in phone):
+                out.append((n, m.group().strip()))
+                break
+    return out
+
+
 def _words(s: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", s.lower().replace("’", "'")))
 
@@ -177,9 +214,11 @@ def scrub_email(body: str, claims: list[str]) -> tuple[str, list[str]]:
     return re.sub(r"\n{3,}", "\n\n", body).strip(), leftover
 
 
-def _verify(base: dict, tailored: dict, email_body: str, job) -> tuple[list[str], list[str]]:
-    """Returns (problems for feedback, raw unsupported claim texts)."""
+def _verify(base: dict, tailored: dict, email_body: str, job, candidate_name: str = "") -> tuple[list[str], list[str]]:
+    """Returns (problems for feedback, raw unsupported claim texts). Only claims (email sentences)
+    can be scrubbed in the last resort; every other problem blocks that path."""
     problems = [f"Number '{n}' does not appear in the base resume" for n in numbers_not_in_base(base, tailored)]
+    problems += email_shape_problems(email_body, candidate_name or base.get("name", ""))
     result = llm.ask_json(
         VERIFY_SYSTEM,
         f"Applying to: {job['title']} at {job['company']}\n\n"
@@ -191,7 +230,14 @@ def _verify(base: dict, tailored: dict, email_body: str, job) -> tuple[list[str]
     bad = [c for c in result["claims"]
            if c["kind"] in schemas.VERIFY_KINDS_THAT_COUNT and not is_boilerplate(c["text"])]
     problems += [f"{c['text']} — {c['reason']}" for c in bad]
-    return problems, [c["text"] for c in bad]
+    claims = [c["text"] for c in bad]
+    # Checked in code too, so the model can't miss one. These are email sentences, so the
+    # last-resort scrub in tailor() may delete them.
+    for n, sentence in email_number_sentences(base, email_body, job):
+        if not any(_matches(c, sentence) for c in claims):
+            problems.append(f"Number '{n}' in the email does not appear in the base resume: \"{sentence}\"")
+            claims.append(sentence)
+    return problems, claims
 
 
 def tailor(job, base: dict, candidate_name: str) -> tuple[dict, str, str]:
@@ -205,7 +251,7 @@ def tailor(job, base: dict, candidate_name: str) -> tuple[dict, str, str]:
         t = llm.ask_json(system, user + feedback, schemas.TAILOR, effort="medium", label="tailor")
         tailored = merge(base, t)
         ui.step("  🔍 fact-checking against your real resume…")
-        problems, claims = _verify(base, tailored, t["email_body"], job)
+        problems, claims = _verify(base, tailored, t["email_body"], job, candidate_name)
         if not problems:
             ui.ok("  ✓ fact-check passed")
             return tailored, t["email_subject"].strip(), t["email_body"].strip()
@@ -219,7 +265,7 @@ def tailor(job, base: dict, candidate_name: str) -> tuple[dict, str, str]:
     # delete those sentences. Number problems only come from the resume, so they block this path.
     if len(claims) == len(problems):
         body, leftover = scrub_email(t["email_body"], claims)
-        if not leftover and len(body.split()) >= 50:
+        if not leftover and not email_shape_problems(body, candidate_name):
             ui.ok(f"  ✓ removed {len(claims)} unsupported sentence(s) from the email; resume itself was clean")
             return tailored, t["email_subject"].strip(), body
     raise TailorError("Unsupported claims after retry: " + "; ".join(problems))

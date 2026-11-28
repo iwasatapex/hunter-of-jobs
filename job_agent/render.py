@@ -173,7 +173,10 @@ def render(resume: dict, path: Path, page_format: str = "A4",
     pdf.multi_cell(0, 4.8, pdf.t(contact), new_x="LMARGIN", new_y="NEXT")
 
     for name in section_order or DEFAULT_ORDER:
-        SECTIONS[name](pdf, resume)
+        section = SECTIONS.get(str(name).strip().lower())
+        if section is None:  # a typo in resume.section_order must not stop the run
+            continue
+        section(pdf, resume)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     pdf.output(str(path))

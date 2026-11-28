@@ -114,3 +114,13 @@ def test_plan_includes_resume_and_cover_letter_only_when_asked():
 
     off = apply.plan(job, BASE, FakeCfg({"applying": {"use_email_as_cover_letter": False}}))
     assert off["cover_letter"] == ""
+
+
+def test_answer_for_leaves_lookalike_questions_alone():
+    assert apply.answer_for("question_1", "expected ctc") == "salary_expectation"
+    assert apply.answer_for("question_1", "current ctc") is None
+    assert apply.answer_for("question_1", "what is your current salary?") is None
+    assert apply.answer_for("question_1", "start date") is None           # job-history rows have one
+    assert apply.answer_for("question_1", "total years of experience") == "years_experience"
+    assert apply.answer_for("question_1", "years of experience in years") == "years_experience"
+    assert apply.answer_for("question_1", "years of experience with sql?") is None

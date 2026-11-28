@@ -109,6 +109,17 @@ def _norm(title: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", title.lower()))
 
 
+# Words that make two otherwise identical titles different jobs ("Business Analyst" vs "Business
+# Analyst II" is 91% similar, but it is another posting at another level).
+_LEVEL_WORDS = {"i", "ii", "iii", "iv", "v", "1", "2", "3", "4", "5", "jr", "junior", "sr", "senior", "lead",
+                "principal", "staff", "head", "chief", "intern", "internship", "trainee", "associate",
+                "manager", "director", "vp", "assistant", "apprentice", "graduate", "fresher", "entry"}
+
+
+def _same_level(a: str, b: str) -> bool:
+    return not (set(a.split()) ^ set(b.split())) & _LEVEL_WORDS
+
+
 def find_on_ats(company: str, title: str) -> Job | None:
     """Best-effort: guess the company's Greenhouse/Lever board and find the same title there."""
     want = _norm(title)
@@ -116,6 +127,8 @@ def find_on_ats(company: str, title: str) -> Job | None:
     for slug in _slug_candidates(company):
         for kind in ("greenhouse", "lever"):
             for job in _board(kind, slug):
+                if not _same_level(want, _norm(job.title)):
+                    continue
                 ratio = SequenceMatcher(None, want, _norm(job.title)).ratio()
                 if ratio > best_ratio:
                     best, best_ratio = job, ratio

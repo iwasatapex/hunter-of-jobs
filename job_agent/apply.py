@@ -64,8 +64,8 @@ _ALIASES = (
                          "right to work")),
     ("requires_sponsorship", ("require sponsorship", "require visa", "need sponsorship",
                               "visa sponsorship", "sponsorship")),
-    ("notice_period", ("notice period", "available to start", "start date")),
-    ("salary_expectation", ("expected salary", "salary expectation", "expected ctc", "current ctc",
+    ("notice_period", ("notice period", "available to start")),  # not "start date": job-history rows have one
+    ("salary_expectation", ("expected salary", "salary expectation", "expected ctc",
                             "compensation expectation", "salary")),
     ("how_did_you_hear", ("how did you hear", "hear about")),
     ("pronouns", ("pronoun",)),
@@ -160,6 +160,16 @@ def _has_phrase(hint: str, phrase: str) -> bool:
     return re.search(r"(?<![a-z0-9])" + re.escape(phrase) + r"(?![a-z0-9])", hint) is not None
 
 
+# Questions that contain one of our phrases but ask something else. Answering them from the
+# profile would put a wrong fact on the form, so they are left for you.
+_NOT_THIS = {
+    # your expected salary is not your current one
+    "salary_expectation": re.compile(r"\b(current|present|existing|last|previous)\s+(ctc|salary|compensation|pay|package)\b"),
+    # total years is not years with one skill ("years of experience with SQL")
+    "years_experience": re.compile(r"\bexperience\s+(with|in|using|on|doing)\s+(?!years?\b)\w"),
+}
+
+
 def answer_for(name_attr: str, hint: str) -> str | None:
     """Which profile key a form field is asking for, or None if it is not one we know."""
     key = _NAME_ATTR.get((name_attr or "").strip().lower())
@@ -168,7 +178,7 @@ def answer_for(name_attr: str, hint: str) -> str | None:
     low = " ".join((hint or "").lower().split())
     for key, phrases in _ALIASES:
         if any(_has_phrase(low, p) for p in phrases):
-            return key
+            return None if key in _NOT_THIS and _NOT_THIS[key].search(low) else key
     return None
 
 
