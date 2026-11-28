@@ -49,8 +49,15 @@ TAILOR = obj({
     "email_body": STR,
 })
 
+# Every flag must pick one kind. The last two are outlets for things that are fine, so the
+# model doesn't have to call a greeting "unsupported"; only the others count.
+VERIFY_KINDS_THAT_COUNT = ["new_skill_tool_or_domain", "inflated_scope_seniority_or_ownership",
+                           "new_or_changed_number", "years_moved_to_another_activity",
+                           "new_responsibility_outcome_employer_title_or_date"]
+VERIFY_KINDS_FINE = ["application_boilerplate", "fair_rephrasing_or_relevance"]
 VERIFY = obj({"claims": arr(obj({
-    "text": STR, "reason": STR, "verdict": {"type": "string", "enum": ["unsupported", "acceptable"]},
+    "text": STR, "reason": STR,
+    "kind": {"type": "string", "enum": VERIFY_KINDS_THAT_COUNT + VERIFY_KINDS_FINE},
 }))})
 
 LINKEDIN_ALERT = obj({"jobs": arr(obj({

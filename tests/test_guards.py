@@ -93,3 +93,25 @@ def test_slug_candidates():
 def test_render_produces_pdf(tmp_path: Path):
     pdf = render.render(BASE, tmp_path / "r.pdf")
     assert pdf.read_bytes()[:4] == b"%PDF"
+
+
+def test_boilerplate_sentences_never_count_as_claims():
+    from job_agent.tailor import is_boilerplate
+    assert is_boilerplate("I am writing to apply for the Business Analyst role at Acme.")
+    assert is_boilerplate("My resume is attached for your review.")
+    assert is_boilerplate("Thank you for considering my application.")
+    # anything that could carry a claim stays checkable
+    assert not is_boilerplate("I am applying for the Data Analyst role with 5 years of finance experience.")
+    assert not is_boilerplate("I excel at communicating findings to senior stakeholders.")
+
+
+def test_only_counting_kinds_become_problems(monkeypatch):
+    from job_agent import tailor
+    flagged = {"claims": [
+        {"text": "I am writing to apply for the Analyst role at Acme.", "reason": "", "kind": "new_responsibility_outcome_employer_title_or_date"},
+        {"text": "Tracked KPIs daily.", "reason": "", "kind": "fair_rephrasing_or_relevance"},
+        {"text": "6+ years in analytics", "reason": "base says teaching", "kind": "years_moved_to_another_activity"},
+    ]}
+    monkeypatch.setattr(tailor.llm, "ask_json", lambda *a, **k: flagged)
+    problems, claims = tailor._verify(BASE, BASE, "", {"title": "Analyst", "company": "Acme"})
+    assert claims == ["6+ years in analytics"]    # boilerplate and fair rephrasing don't count

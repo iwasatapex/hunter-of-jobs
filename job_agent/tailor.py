@@ -50,22 +50,44 @@ VERIFY_SYSTEM = """You are a strict fact-checker for job applications.
 Compare the TAILORED resume and application email against the BASE resume. Your only job is to
 catch claims about the CANDIDATE that the base resume does not support.
 
-Mark as "unsupported":
-- skills, tools, domains or industry experience the base resume doesn't show
-  (e.g. claiming lending, sales-planning or finance experience the resume never mentions)
-- inflated scope, seniority, ownership or impact
-- numbers that are new or changed
-- responsibilities, outcomes, employers, titles or dates not in the base resume
+List each problem with the kind that fits:
+- new_skill_tool_or_domain: skills, tools, domains or industry experience the base resume
+  doesn't show (e.g. lending, sales planning or finance experience it never mentions)
+- inflated_scope_seniority_or_ownership: bigger scope, seniority, ownership or impact than the
+  base says (e.g. "flagged root causes" becoming "drove fixes", or "internal teams" becoming
+  "senior stakeholders")
+- new_or_changed_number: a number that is new or different
+- years_moved_to_another_activity: a duration attached to a different activity than in the base.
+  Check every "N years" / "N+ years". Example: the base says "6+ years of teaching"; the
+  tailored text says "6+ years of experience translating data" or "6+ years in analytics".
+  That is unsupported even though the number matches.
+- new_responsibility_outcome_employer_title_or_date: anything else the base doesn't support
 
-Mark as "acceptable" (or simply don't list):
-- naming the job title and company being applied to, saying the resume is attached,
-  greetings, sign-offs, and polite interest such as "I'd welcome a conversation"
-- faithful rephrasing, reordering, or summarizing of what the base resume says
-- saying the candidate's real skills are relevant to the role, without claiming new experience
+These are fine. Don't list them, or if you do, use these kinds (they don't count):
+- application_boilerplate: naming the job and company applied to ("I am writing to apply for
+  the Business Analyst role at X"), "my resume is attached", greetings, thanks, sign-offs,
+  polite interest ("I'd welcome a conversation")
+- fair_rephrasing_or_relevance: faithful rewording, reordering or summarizing of what the base
+  says, and saying the candidate's real skills suit the role, without adding new experience
 
-Only items marked "unsupported" count. Return an empty list if everything is supported."""
+Return an empty list if everything is supported."""
 
 NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+
+# Sentences that only say what you're applying for, that a resume is attached, or thanks.
+# Local models sometimes flag these despite the instructions; they never carry a claim.
+_BOILERPLATE_RE = re.compile(
+    r"^(i am|i'm) (writing to apply|applying|excited to apply|interested in applying) (for|to) (the |a |an )?\S"
+    r"|\b(resume|cv) is attached\b|^(please find|attached is) (my|the) (resume|cv)\b|^my (resume|cv) is attached"
+    r"|^thank you\b|^thanks\b|^(best|kind|warm) regards\b|^(dear|hi|hello)\b",
+    re.I)
+
+
+def is_boilerplate(sentence: str) -> bool:
+    """Short, number-free application courtesies. A sentence with any digit is never boilerplate."""
+    s = sentence.strip().strip('"\'').strip()
+    return (len(s.split()) <= 20 and not re.search(r"\d", s) and bool(_BOILERPLATE_RE.search(s))
+            and not re.search(r"\b(with|years?|experience)\b", s, re.I))
 
 
 class TailorError(RuntimeError):
@@ -166,7 +188,8 @@ def _verify(base: dict, tailored: dict, email_body: str, job) -> tuple[list[str]
         f"<tailored_email>\n{email_body}\n</tailored_email>",
         schemas.VERIFY, effort="medium", label="fact-check",
     )
-    bad = [c for c in result["claims"] if c["verdict"] == "unsupported"]
+    bad = [c for c in result["claims"]
+           if c["kind"] in schemas.VERIFY_KINDS_THAT_COUNT and not is_boilerplate(c["text"])]
     problems += [f"{c['text']} — {c['reason']}" for c in bad]
     return problems, [c["text"] for c in bad]
 
