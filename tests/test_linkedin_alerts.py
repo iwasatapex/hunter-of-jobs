@@ -162,3 +162,17 @@ def test_company_with_no_board_is_not_looked_up_again(env, monkeypatch):
     monkeypatch.setattr(la, "_iter_unread_alerts", lambda cfg, conn, log: iter(()))
     la.fetch(FakeCfg(), log=lambda *_: None)          # next run: job still has no description
     assert looked_up == ["V-Guard"]                    # but its company isn't checked again
+
+
+class KeywordCfg(FakeCfg):
+    def get(self, key, default=None):
+        return {"search.target_titles": ["Data Analyst"], "search.locations": ["Delhi", "Remote"]}.get(key, default)
+
+
+def test_new_jobs_are_keyword_filtered_before_any_lookup(env, monkeypatch):
+    looked_up = []
+    monkeypatch.setattr(la, "find_on_ats", lambda company, title: looked_up.append(company))
+    monkeypatch.setattr(la, "_iter_unread_alerts", lambda cfg, conn, log: ((1, m) for m in [_card_email("<c@x>")]))
+    la.fetch(KeywordCfg(), log=lambda *_: None)      # the card is a Business Analyst job in Gurugram
+    job = db.get(db.connect(), "linkedin:4492789728")
+    assert job["status"] == "filtered" and looked_up == []

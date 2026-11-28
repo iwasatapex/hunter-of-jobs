@@ -12,7 +12,7 @@ from email.header import decode_header, make_header
 
 from bs4 import BeautifulSoup
 
-from .. import db, llm, schemas
+from .. import db, llm, matcher, schemas
 from .. import ui
 from ..config import Config
 from ..models import Job
@@ -155,6 +155,7 @@ def fetch(cfg: Config, log=None) -> list[Job]:
     log("  📬 connecting to Gmail…")
     seen_ids: set[str] = set()
     added = 0
+    filtered = 0
     n = 0
     for total, msg in _iter_unread_alerts(cfg, conn, log):
         n += 1
@@ -194,10 +195,18 @@ def fetch(cfg: Config, log=None) -> list[Job]:
                       url=f"https://www.linkedin.com/jobs/view/{jid}/", description="")
             if db.insert_job(conn, job):
                 added += 1
-                log(f"      • {job.title} — {job.company} ({job.location or 'n/a'})")
+                # Filter now, before the job board lookup and LinkedIn page fetch: LinkedIn allows only
+                # a few pages per run, and newest jobs are fetched first.
+                reason = matcher.passes_prefilter({"title": job.title, "company": job.company,
+                                                   "location": job.location}, cfg)
+                if reason:
+                    db.update(conn, job.id, status="filtered", match_notes=reason)
+                    filtered += 1
+                log(f"      • {job.title} — {job.company} ({job.location or 'n/a'})"
+                    + (f"  — skipped: {reason}" if reason else ""))
         db.mark_email_seen(conn, key)  # only after its jobs are saved
     if n:
-        log(f"  {added} new LinkedIn jobs saved")
+        log(f"  {added} new LinkedIn jobs saved" + (f", {filtered} of them skipped by your keywords" if filtered else ""))
 
     pending = conn.execute("SELECT * FROM jobs WHERE source = 'linkedin' AND status = 'new' "
                            "AND (description IS NULL OR description = '')").fetchall()
