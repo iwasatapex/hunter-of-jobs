@@ -35,7 +35,7 @@ Lever boards ──────────────────┘          
   `manual` with the tailored PDF and the link, so you can apply in about 30 seconds.
 - **It does not submit web forms for you.** Greenhouse and Lever both put a bot check on
   their public application forms (invisible reCAPTCHA / hCaptcha), so a scripted submit is
-  blocked or thrown out. Instead, `jobagent apply` opens the real form in a visible browser,
+  blocked or thrown out. Instead, `hunt apply` opens the real form in a visible browser,
   fills every field your resume already proves, attaches the tailored PDF, and leaves the
   captcha and the final Submit click to you. Nothing is guessed: an answer that isn't on your
   resume or in `applying.profile` stays blank and is listed for you.
@@ -48,8 +48,8 @@ Lever boards ──────────────────┘          
 
 ```bash
 git clone https://github.com/iwasatapex/hunter-of-jobs.git && cd hunter-of-jobs
-# either: let ./jobagent create .venv on first run, or install into a Python you already use
-#   (e.g. a conda env) and set JOBAGENT_PYTHON=/path/to/that/python in .env:
+# either: let ./hunt create .venv on first run, or install into a Python you already use
+#   (e.g. a conda env) and set HUNT_PYTHON=/path/to/that/python in .env:
 #   /path/to/that/python -m pip install -r requirements.txt
 cp config.example.yaml config.yaml   # set your target titles, locations, boards
 cp .env.example .env                 # API key + Gmail app password
@@ -69,7 +69,7 @@ search by email", sent to the same Gmail. `sources.indeed_alerts.enabled` turns 
 `config.yaml`. The name comes from their careers URL, for example
 `job-boards.greenhouse.io/stripe` → `stripe`.
 
-**Prefilled applying:** `jobagent apply` needs Playwright plus Chromium (or Chrome). `./jobagent`
+**Prefilled applying:** `hunt apply` needs Playwright plus Chromium (or Chrome). `./hunt`
 installs the Python package with the rest; if it can't find a browser, run
 `playwright install chromium` or install Chromium from your package manager. Fill in
 `applying.profile` in `config.yaml` with the answers you're happy to give to common questions
@@ -81,7 +81,7 @@ blank on the form, never guessed. Set `applying.autofill: false` to turn this of
 One command:
 
 ```bash
-jobagent
+hunt
 ```
 
 It opens a menu. Type a number and press Enter:
@@ -102,23 +102,23 @@ It opens a menu. Type a number and press Enter:
 
 Ctrl+C during any run stops it and returns to the menu. Finished work is always kept.
 
-`jobagent` lives in this folder and is linked from `~/.local/bin/jobagent`, so it works from
+`hunt` lives in this folder and is linked from `~/.local/bin/hunt`, so it works from
 any directory. Remove that link to uninstall the command.
 
 ### First-time setup
 
 ```bash
-jobagent init-resume ~/Documents/resume.pdf   # then CHECK data/base_resume.json
+hunt init-resume ~/Documents/resume.pdf   # then CHECK data/base_resume.json
 ```
 
 ### Subcommands (for scripts and timers)
 
 ```bash
-jobagent run [--dry-run|--send] [--limit N] [--live] [--no-fetch]
-jobagent apply [job-id] [--dry-run]      # prefill a Greenhouse/Lever form in your browser
-jobagent list [--status ready manual …] [-v]
-jobagent send | skip <job-id> | check-email
-jobagent add --company "Acme" --title "Data Analyst" --url https://… < description.txt
+hunt run [--dry-run|--send] [--limit N] [--live] [--no-fetch]
+hunt apply [job-id] [--dry-run]      # prefill a Greenhouse/Lever form in your browser
+hunt list [--status ready manual …] [-v]
+hunt send | skip <job-id> | check-email
+hunt add --company "Acme" --title "Data Analyst" --url https://… < description.txt
 ```
 
 Statuses: `new` (waiting), `filtered` (keyword filter), `needs_description` (LinkedIn/Indeed job
@@ -129,21 +129,21 @@ website), `ready` (email prepared), `sent`, `applied` (you applied yourself), `s
 
 ```bash
 mkdir -p ~/.config/systemd/user
-cat > ~/.config/systemd/user/job-agent.service <<EOF
+cat > ~/.config/systemd/user/hunter-of-jobs.service <<EOF
 [Service]
 Type=oneshot
 WorkingDirectory=$PWD
-ExecStart=$PWD/jobagent run
+ExecStart=$PWD/hunt run
 EOF
-cat > ~/.config/systemd/user/job-agent.timer <<EOF
+cat > ~/.config/systemd/user/hunter-of-jobs.timer <<EOF
 [Timer]
 OnCalendar=*-*-* 09:00
 Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
-systemctl --user daemon-reload && systemctl --user enable --now job-agent.timer
-journalctl --user -u job-agent -n 100     # see the last run
+systemctl --user daemon-reload && systemctl --user enable --now hunter-of-jobs.timer
+journalctl --user -u hunter-of-jobs -n 100     # see the last run
 ```
 
 ## Cost

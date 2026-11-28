@@ -71,14 +71,14 @@ git clone https://github.com/iwasatapex/hunter-of-jobs.git
 cd hunter-of-jobs
 ```
 
-Make the `jobagent` command work from any folder:
+Make the `hunt` command work from any folder:
 
 ```
 mkdir -p ~/.local/bin
-ln -sf "$PWD/jobagent" ~/.local/bin/jobagent
+ln -sf "$PWD/hunt" ~/.local/bin/hunt
 ```
 
-The first time you run `jobagent`, it sets up everything else it needs by itself. This takes
+The first time you run `hunt`, it sets up everything else it needs by itself. This takes
 a minute.
 
 **Using conda?** You can use one of your conda environments instead. Install the packages into
@@ -86,7 +86,7 @@ it with `conda activate myenv` and then `pip install -r requirements.txt`. Then,
 add this line to `.env` (with your environment's name):
 
 ```
-JOBAGENT_PYTHON=~/miniconda3/envs/myenv/bin/python
+HUNT_PYTHON=~/miniconda3/envs/myenv/bin/python
 ```
 
 ### Step 4: Create your settings files
@@ -125,7 +125,7 @@ On Indeed, search for the same jobs, then click **Get new jobs for this search b
 ### Step 7: Add your resume
 
 ```
-jobagent init-resume ~/Documents/resume.pdf
+hunt init-resume ~/Documents/resume.pdf
 ```
 
 Use the real path to your resume PDF. Then **open `data/base_resume.json` and check it.**
@@ -150,12 +150,12 @@ Open `config.yaml` (or press **7** in the menu, then **8**) and change:
 ### Step 9: Test it
 
 ```
-jobagent check-email
-jobagent run --dry-run
+hunt check-email
+hunt run --dry-run
 ```
 
 The first command checks that Gmail works. The second does a full run without sending
-anything. Then open `jobagent`, press **3**, and look at what it made.
+anything. Then open `hunt`, press **3**, and look at what it made.
 
 ### Step 10: Turn on the 9:00 automatic run (optional)
 
@@ -170,10 +170,10 @@ Description=Hunter of Jobs
 [Service]
 Type=oneshot
 WorkingDirectory=$PWD
-ExecStart=$PWD/jobagent run --send
+ExecStart=$PWD/hunt run --send
 TimeoutStartSec=3h
 Nice=10
-" > ~/.config/systemd/user/job-agent.service
+" > ~/.config/systemd/user/hunter-of-jobs.service
 
 printf '%s' '[Unit]
 Description=Run Hunter of Jobs every morning
@@ -185,10 +185,10 @@ RandomizedDelaySec=10min
 
 [Install]
 WantedBy=timers.target
-' > ~/.config/systemd/user/job-agent.timer
+' > ~/.config/systemd/user/hunter-of-jobs.timer
 
 systemctl --user daemon-reload
-systemctl --user enable --now job-agent.timer
+systemctl --user enable --now hunter-of-jobs.timer
 ```
 
 Run it from inside the `hunter-of-jobs` folder, because it uses that folder's location. The
@@ -210,7 +210,7 @@ You don't need to start anything.
 Once a day, open a terminal and type:
 
 ```
-jobagent
+hunt
 ```
 
 A menu opens. At the top, a box shows what's waiting for you. The line starting with **→**
@@ -276,14 +276,14 @@ Type these in a terminal.
 
 | Command | What it does |
 |---|---|
-| `jobagent` | Open the menu |
-| `jobagent run --dry-run` | Do a full run but send nothing |
-| `jobagent apply --dry-run` | Show what the form-filler would type, without opening a browser |
-| `jobagent list` | List all jobs and their labels |
-| `journalctl --user -u job-agent -n 100` | See what this morning's automatic run did |
-| `systemctl --user start job-agent` | Do the automatic run right now |
-| `systemctl --user disable --now job-agent.timer` | Turn the 9:00 automatic run off |
-| `systemctl --user enable --now job-agent.timer` | Turn it back on |
+| `hunt` | Open the menu |
+| `hunt run --dry-run` | Do a full run but send nothing |
+| `hunt apply --dry-run` | Show what the form-filler would type, without opening a browser |
+| `hunt list` | List all jobs and their labels |
+| `journalctl --user -u hunter-of-jobs -n 100` | See what this morning's automatic run did |
+| `systemctl --user start hunter-of-jobs` | Do the automatic run right now |
+| `systemctl --user disable --now hunter-of-jobs.timer` | Turn the 9:00 automatic run off |
+| `systemctl --user enable --now hunter-of-jobs.timer` | Turn it back on |
 
 ## If something goes wrong
 

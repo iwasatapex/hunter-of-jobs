@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# jobagent: the one command. With no arguments it opens the interactive menu.
+# hunt: the one command. With no arguments it opens the interactive menu.
 # Subcommands (run, send, list, add, skip, check-email) still work for scripts and timers.
 #
 # Which Python runs it, first match wins:
-#   1. $JOBAGENT_PYTHON, if set in the environment
-#   2. JOBAGENT_PYTHON=... in this folder's .env (for example a conda env's bin/python)
+#   1. $HUNT_PYTHON, if set in the environment
+#   2. HUNT_PYTHON=... in this folder's .env (for example a conda env's bin/python)
+#   (JOBAGENT_PYTHON, the old name, still works in both places)
 #   3. this folder's .venv, created on first run
 set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
-PY="${JOBAGENT_PYTHON:-}"
+PY="${HUNT_PYTHON:-${JOBAGENT_PYTHON:-}}"
 if [ -z "$PY" ] && [ -f "$DIR/.env" ]; then
-  PY="$(sed -n 's/^[[:space:]]*JOBAGENT_PYTHON[[:space:]]*=[[:space:]]*//p' "$DIR/.env" | tail -n 1 | tr -d "\"'")"
+  PY="$(sed -n 's/^[[:space:]]*\(HUNT\|JOBAGENT\)_PYTHON[[:space:]]*=[[:space:]]*//p' "$DIR/.env" | tail -n 1 | tr -d "\"'")"
   PY="${PY/#\~/$HOME}"
 fi
 
 if [ -n "$PY" ]; then
   if [ ! -x "$PY" ]; then
-    echo "JOBAGENT_PYTHON points to '$PY', which isn't a Python I can run. Fix it in .env." >&2
+    echo "HUNT_PYTHON points to '$PY', which isn't a Python I can run. Fix it in .env." >&2
     exit 1
   fi
 else

@@ -117,7 +117,7 @@ def cmd_apply(args, cfg):
         print("Use the menu's 'Apply now' to open them one by one.")
         return
     if not sys.stdin.isatty():
-        raise SystemExit("`jobagent apply` is interactive; run it in a terminal, or use --dry-run.")
+        raise SystemExit("`hunt apply` is interactive; run it in a terminal, or use --dry-run.")
 
     try:
         with apply_mod.Session(cfg, log=print) as session:
@@ -154,7 +154,7 @@ def cmd_menu(args, cfg):
 
 
 def main():
-    p = argparse.ArgumentParser(prog="jobagent",
+    p = argparse.ArgumentParser(prog="hunt",
                                 description="Find jobs, tailor your resume, apply. Run with no arguments for the menu.")
     sub = p.add_subparsers(dest="cmd")
     p.set_defaults(fn=cmd_menu)

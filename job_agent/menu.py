@@ -1,4 +1,4 @@
-"""Interactive menu — what `jobagent` opens with no arguments.
+"""Interactive menu — what `hunt` opens with no arguments.
 
 Every screen is a numbered list: type the number (or letter) and press Enter.
 Ctrl+C during a run stops it and comes back here; nothing already finished is lost.
@@ -258,7 +258,7 @@ def _guarded(fn, *args) -> None:
             console.print(f"[red]{escape(str(e.code))}[/]")
     except Exception as e:  # a bug or a network failure shouldn't close the app
         console.print(f"[red]Something went wrong: {escape(type(e).__name__)}: {escape(str(e))}[/]\n"
-                      "[dim]Finished work is saved. Run `jobagent` from a terminal to see the full error.[/]")
+                      "[dim]Finished work is saved. Run `hunt` from a terminal to see the full error.[/]")
 
 
 # ------------------------------------------------------------------ main screen
@@ -319,7 +319,7 @@ def main_menu() -> None:
         except KeyboardInterrupt:
             choice = "q"
         if choice == "q":
-            console.print("\n[dim]Bye. Type [bold]jobagent[/] any time to come back.[/]")
+            console.print("\n[dim]Bye. Type [bold]hunt[/] any time to come back.[/]")
             return
         _guarded(ACTIONS[choice], cfg)
 
