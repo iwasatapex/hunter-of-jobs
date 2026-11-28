@@ -28,6 +28,12 @@ Lever boards ──────────────────┘          
 - **It only auto-sends by email**, and only to an address that appears word-for-word in the
   posting as the place to send applications. Most postings use web forms. Those end up in
   `manual` with the tailored PDF and the link, so you can apply in about 30 seconds.
+- **It does not submit web forms for you.** Greenhouse and Lever both put a bot check on
+  their public application forms (invisible reCAPTCHA / hCaptcha), so a scripted submit is
+  blocked or thrown out. Instead, `jobagent apply` opens the real form in a visible browser,
+  fills every field your resume already proves, attaches the tailored PDF, and leaves the
+  captcha and the final Submit click to you. Nothing is guessed: an answer that isn't on your
+  resume or in `applying.profile` stays blank and is listed for you.
 - **It never invents experience.** Employers, titles, dates and education are copied from
   your base resume in code. Skills must already be on it. New numbers are rejected. A second
   model pass then checks every claim. A job that fails the checks is marked `error` and is
@@ -55,6 +61,13 @@ email delivery (daily). Turn on IMAP in Gmail settings → Forwarding and POP/IM
 `config.yaml`. The name comes from their careers URL, for example
 `job-boards.greenhouse.io/stripe` → `stripe`.
 
+**Prefilled applying:** `jobagent apply` needs Playwright plus Chromium (or Chrome). `./jobagent`
+installs the Python package with the rest; if it can't find a browser, run
+`playwright install chromium` or install Chromium from your package manager. Fill in
+`applying.profile` in `config.yaml` with the answers you're happy to give to common questions
+(work authorization, notice period, salary expectation…). Anything you leave empty is left
+blank on the form, never guessed. Set `applying.autofill: false` to turn this off.
+
 ## Use
 
 One command:
@@ -76,7 +89,7 @@ It opens a menu. Type a number and press Enter:
 | 7 | **Settings.** Dry run or auto-send, jobs per run, live view, minimum score, daily limit, attachments, model. Saved to `config.yaml` with its comments kept. |
 | 8 | **Open resumes folder.** |
 | 9 | **Find, tailor and send.** Does option 1, then emails every job that ends up ready, including ones left from earlier runs. It asks once before it starts, works even in dry-run mode, and keeps to the daily limit. |
-| a | **Apply now.** Walks through every tailored job you apply to yourself, best score first: opens the job page, shows the PDF selected in the file manager (ready to drag into the upload box), then asks applied / skip / later / stop. |
+| a | **Apply now (prefilled).** Walks through every tailored job you apply to yourself, best score first. On Greenhouse/Lever it opens the form in a visible browser, fills what your resume proves, attaches the PDF, and leaves the captcha and Submit to you. On other sites it opens the page, shows the PDF in the file manager and copies the cover letter. Then it asks applied / skip / later / stop. |
 | m | **Switch model.** Pick any model installed in Ollama, or Claude. Same as Settings → Model. |
 
 Ctrl+C during any run stops it and returns to the menu. Finished work is always kept.
@@ -94,6 +107,7 @@ jobagent init-resume ~/Documents/resume.pdf   # then CHECK data/base_resume.json
 
 ```bash
 jobagent run [--dry-run|--send] [--limit N] [--live] [--no-fetch]
+jobagent apply [job-id] [--dry-run]      # prefill a Greenhouse/Lever form in your browser
 jobagent list [--status ready manual …] [-v]
 jobagent send | skip <job-id> | check-email
 jobagent add --company "Acme" --title "Data Analyst" --url https://… < description.txt

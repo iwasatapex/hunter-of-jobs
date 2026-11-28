@@ -54,3 +54,30 @@ applying:
   attach: tailored                  # which resume goes on each email: tailored | original | both
   original_resume: ""               # path (relative to this folder) of your own PDF, for original/both
   page_format: "A4"                 # or "Letter"
+
+  # Prefill Greenhouse/Lever application forms in your own browser. It types what it can
+  # prove from your resume, attaches the tailored PDF, and leaves the captcha and the
+  # Submit click to you (both sites run bot checks on their public forms).
+  autofill: true
+  use_email_as_cover_letter: true   # put the tailored email text in a cover-letter box
+
+  # Answers to common application questions. Anything left empty is left empty on the
+  # form, never guessed. Name, email, phone, location and links come from
+  # data/base_resume.json unless you put a different value here.
+  profile:
+    first_name: ""
+    last_name: ""
+    email: ""
+    phone: ""
+    location: ""
+    linkedin: ""
+    github: ""
+    portfolio: ""
+    current_company: ""
+    years_experience: ""
+    work_authorized: ""             # e.g. "Yes, authorized to work in India"
+    requires_sponsorship: ""        # e.g. "No"
+    notice_period: ""               # e.g. "30 days"
+    salary_expectation: ""
+    how_did_you_hear: ""            # e.g. "LinkedIn"
+    pronouns: ""

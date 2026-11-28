@@ -20,6 +20,10 @@ It:
 6. **Sends the email for you**, but only when the job posting gives an email address to
    apply to. Most LinkedIn jobs don't, so for those it saves the custom resume as a PDF
    and you apply yourself.
+7. **Fills the application form for you** when the job is on Greenhouse or Lever. It opens
+   the real form in your browser, types your details and attaches the resume, then leaves
+   the captcha and the Submit button to you. It never guesses an answer: anything it doesn't
+   know stays blank and is listed for you to fill.
 
 All the AI runs on your own laptop (through Ollama), so it's free and private.
 
@@ -207,10 +211,13 @@ A menu opens. At the top, a box shows what's waiting for you. The line starting 
 tells you what to do next. Usually that's **a** (Apply now):
 
 1. Press **a**. It goes through your tailored jobs one by one, best match first.
-2. For each job it opens the job page in your browser, and opens the folder with your custom
-   resume already selected.
-3. Click Apply on the website. When it asks for a resume, drag the selected PDF into the
-   upload box. If there's a cover-letter box, you can paste in the email text the menu shows.
+2. On Greenhouse or Lever it opens the real application form in a browser and fills in your
+   name, email, phone, location, links and resume. It lists anything it couldn't answer and
+   tells you if a captcha appears. Check the answers, answer the leftover questions, solve
+   the captcha, and click **Submit** yourself.
+3. On other sites (most LinkedIn jobs) it opens the job page and shows your custom resume in
+   the file manager, ready to drag into the upload box. The cover-letter text is copied to
+   your clipboard.
 4. Back in the terminal, press **y** if you applied, **s** to skip the job for good, **n** to
    decide later, or **q** to stop.
 
@@ -232,7 +239,7 @@ Type the number or letter, then press **Enter**.
 | **7** | Settings: how many jobs per run, lowest score to apply for, emails per day, and so on |
 | **8** | Open the folder with your custom resumes |
 | **9** | Find, make resumes **and send** in one go (asks once before starting) |
-| **a** | Apply now: opens each tailored job and its resume, one by one |
+| **a** | Apply now: fills the Greenhouse/Lever form in your browser (you click Submit), or opens other sites with your resume ready |
 | **m** | Choose which AI model to use |
 | **q** | Quit |
 
@@ -265,6 +272,7 @@ Type these in a terminal.
 |---|---|
 | `jobagent` | Open the menu |
 | `jobagent run --dry-run` | Do a full run but send nothing |
+| `jobagent apply --dry-run` | Show what the form-filler would type, without opening a browser |
 | `jobagent list` | List all jobs and their labels |
 | `journalctl --user -u job-agent -n 100` | See what this morning's automatic run did |
 | `systemctl --user start job-agent` | Do the automatic run right now |
@@ -289,6 +297,7 @@ Type these in a terminal.
 ## What it will never do
 
 - Log in to your LinkedIn account, or use Easy Apply.
+- Click Submit on an application for you. It fills the form and you make the final click.
 - Make up experience, jobs, dates, skills or numbers.
 - Email the same company inbox twice.
 - Send more than 10 emails a day (you can change this with **7**).

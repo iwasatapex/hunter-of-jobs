@@ -1,8 +1,10 @@
 import argparse
 import hashlib
 import sys
+from datetime import datetime
 from pathlib import Path
 
+from . import apply as apply_mod
 from . import db, llm, pipeline, render, resume, ui
 from .config import BASE_RESUME, OUTPUT_DIR, load_config
 from .models import Job
@@ -80,6 +82,67 @@ def cmd_skip(args, cfg):
             print(f"No job {jid}")
 
 
+def cmd_apply(args, cfg):
+    conn = db.connect()
+    if args.job:
+        row = db.get(conn, args.job)
+        if row is None:
+            raise SystemExit(f"No job {args.job}")
+        rows = [row]
+    else:
+        rows = sorted(db.by_status(conn, "manual"), key=lambda r: -(r["score"] or 0))
+    if not rows:
+        print("Nothing to apply to: no tailored jobs are waiting in 'manual' status.")
+        return
+
+    base = resume.load_base()
+    if args.dry_run:
+        for r in rows:
+            p = apply_mod.plan(r, base, cfg)
+            print(f"\n{r['company']} — {r['title']}\n  url: {p['url']}")
+            if not apply_mod.prefillable(r):
+                print("  not a Greenhouse/Lever form; the assistant will open it for you by hand")
+                continue
+            for key, value in p["answers"].items():
+                print(f"  {key.replace('_', ' '):<20} {value}")
+            if p["resume"]:
+                print(f"  {'resume':<20} {p['resume']}")
+            if p["cover_letter"]:
+                print(f"  {'cover letter':<20} yes, from your tailored email")
+        return
+
+    rows = [r for r in rows if apply_mod.prefillable(r)]
+    if not rows:
+        print("None of these jobs are on Greenhouse or Lever, so there is no form to prefill.")
+        print("Use the menu's 'Apply now' to open them one by one.")
+        return
+    if not sys.stdin.isatty():
+        raise SystemExit("`jobagent apply` is interactive; run it in a terminal, or use --dry-run.")
+
+    try:
+        with apply_mod.Session(cfg, log=print) as session:
+            for r in rows:
+                print(f"\n{r['company']} — {r['title']}")
+                try:
+                    report = session.fill(r, base)
+                except Exception as e:  # closed window, dead page, site change
+                    print(f"Couldn't prefill this one: {e}")
+                    continue
+                print(apply_mod.describe(report))
+                answer = input("y = I applied   s = skip   n = later   q = stop: ").strip().lower()
+                if answer == "y":
+                    db.update(conn, r["id"], status="applied",
+                              sent_at=datetime.now().isoformat(timespec="seconds"))
+                    print("Marked as applied.")
+                elif answer == "s":
+                    db.update(conn, r["id"], status="skipped_by_user")
+                    print("Skipped.")
+                elif answer == "q":
+                    break
+    except apply_mod.ApplyError as e:
+        raise SystemExit(f"Couldn't start the browser: {e}")
+
+
 def cmd_check_email(args, cfg):
     from .mailer import check_gmail
     check_gmail(cfg)
@@ -117,6 +180,11 @@ def main():
 
     s = sub.add_parser("send", help="send applications in 'ready' status (respects daily cap)")
     s.set_defaults(fn=cmd_send)
+
+    s = sub.add_parser("apply", help="prefill an application form in your browser (you click Submit)")
+    s.add_argument("job", nargs="?", help="job id; default: every tailored job waiting for you")
+    s.add_argument("--dry-run", action="store_true", help="show what would be filled, open nothing")
+    s.set_defaults(fn=cmd_apply)
 
     s = sub.add_parser("add", help="add a job by hand (description from file or stdin)")
     s.add_argument("--company", required=True)

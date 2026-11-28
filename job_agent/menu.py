@@ -18,7 +18,7 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
-from . import db, llm, mailer, pipeline, resume, settings, ui
+from . import apply, db, llm, mailer, pipeline, resume, settings, ui
 from .config import OUTPUT_DIR, ROOT, load_config
 from .models import Job
 from .sources.linkedin_alerts import job_link
@@ -132,8 +132,29 @@ def _reveal(path: str) -> None:
         _open(str(Path(path).parent))
 
 
-def _start_applying(r) -> None:
-    """Open the job page and show the tailored resume, ready to drag into the upload box."""
+def _apply_log(msg: str) -> None:
+    console.print(f"[dim]{escape(msg)}[/]")
+
+
+def _ask_applied() -> str:
+    return _ask("In the browser: finish anything left, solve any captcha, click Submit.   "
+                "y = I applied   s = skip   n = later   q = stop", ["y", "s", "n", "q"], "n")
+
+
+def _copy(text: str) -> bool:
+    """Put text on the clipboard, for sites that only offer a paste box."""
+    for cmd in (["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]):
+        if shutil.which(cmd[0]):
+            try:
+                subprocess.run(cmd, input=text, text=True, timeout=5, check=True)
+                return True
+            except (OSError, subprocess.SubprocessError):
+                continue
+    return False
+
+
+def _start_applying_manual(r) -> str:
+    """Fallback: open the job page and show the tailored resume, ready to drag in."""
     console.print("[bold]Opening the job page and your tailored resume…[/]")
     if r["url"]:
         _open(job_link(r["url"]))
@@ -141,12 +162,63 @@ def _start_applying(r) -> None:
         _reveal(r["resume_pdf"])
         console.print(f"[dim]Upload this file when the site asks for a resume: {escape(r['resume_pdf'])}[/]")
     if r["email_body"]:
-        console.print("[dim]If there's a cover-letter box, the email text above fits it.[/]")
+        if _copy(r["email_body"]):
+            console.print("[dim]The cover-letter text is on your clipboard; paste it where the site asks.[/]")
+        else:
+            console.print("[dim]If there's a cover-letter box, the email text above fits it.[/]")
+    return _ask_applied()
+
+
+def _start_applying(cfg, r, session=None) -> str:
+    """Prefill the application form in a visible browser, then ask what happened.
+
+    The captcha and the Submit click stay with you: Greenhouse and Lever both run
+    bot checks, and a scripted submit would be blocked or thrown out. Returns
+    y (applied), s (skip), n (later) or q (stop)."""
+    if not apply.prefillable(r):
+        return _start_applying_manual(r)
+
+    if session is not None:
+        try:
+            report = session.fill(r, resume.load_base())
+        except Exception as e:  # a closed window, a dead page, a site change: fall back, never crash
+            console.print(f"[yellow]Autofill failed: {escape(str(e))}[/]")
+            return _start_applying_manual(r)
+        console.print(escape(apply.describe(report)))
+        return _ask_applied()
+
+    if apply.available(cfg):
+        try:
+            with apply.Session(cfg, log=_apply_log) as own:
+                return _start_applying(cfg, r, own)
+        except apply.ApplyError as e:
+            console.print(f"[yellow]{escape(str(e))}[/]")
+            console.print("[dim]Opening the page and the PDF instead.[/]")
+    else:
+        console.print("[dim]Autofill is off (or Playwright isn't installed), so opening the page and PDF.[/]")
+    return _start_applying_manual(r)
 
 
 def _mark_applied(conn, job_id: str) -> None:
     db.update(conn, job_id, status="applied", sent_at=datetime.now().isoformat(timespec="seconds"))
     console.print("[green]Marked as applied. Good luck![/]")
+
+
+def _apply_loop(conn, cfg, rows, session) -> int:
+    done = 0
+    for i, r in enumerate(rows, 1):
+        console.print(f"\n[bold cyan]Job {i} of {len(rows)}[/]")
+        _print_job(r)
+        c = _start_applying(cfg, r, session)
+        if c == "y":
+            _mark_applied(conn, r["id"])
+            done += 1
+        elif c == "s":
+            db.update(conn, r["id"], status="skipped_by_user")
+            console.print("[dim]Skipped.[/]")
+        elif c == "q":
+            break
+    return done
 
 
 def _apply_queue(cfg) -> None:
@@ -156,20 +228,16 @@ def _apply_queue(cfg) -> None:
     if not rows:
         console.print("[yellow]No tailored jobs are waiting for you to apply. Choose 1 to find more.[/]")
         return
-    done = 0
-    for i, r in enumerate(rows, 1):
-        console.print(f"\n[bold cyan]Job {i} of {len(rows)}[/]")
-        _print_job(r)
-        _start_applying(r)
-        c = _ask("y = I applied   s = skip this job   n = next (decide later)   q = stop", ["y", "s", "n", "q"], "n")
-        if c == "y":
-            _mark_applied(conn, r["id"])
-            done += 1
-        elif c == "s":
-            db.update(conn, r["id"], status="skipped_by_user")
-            console.print("[dim]Skipped.[/]")
-        elif c == "q":
-            break
+    if apply.available(cfg) and any(apply.prefillable(r) for r in rows):
+        try:
+            with apply.Session(cfg, log=_apply_log) as session:
+                done = _apply_loop(conn, cfg, rows, session)
+            console.print(f"\n[bold]{done} marked as applied this time.[/]")
+            return
+        except apply.ApplyError as e:
+            console.print(f"[yellow]{escape(str(e))}[/]")
+            console.print("[dim]Opening pages by hand instead.[/]")
+    done = _apply_loop(conn, cfg, rows, None)
     console.print(f"\n[bold]{done} marked as applied this time.[/]")
 
 
@@ -207,7 +275,7 @@ def _header(cfg) -> dict:
     if counts.get("ready"):
         tip = "→ [bold]3[/] review the emails, then [bold]4[/] send them"
     elif counts.get("manual"):
-        tip = "→ [bold]a[/] apply now: opens each job and its tailored resume, one by one"
+        tip = "→ [bold]a[/] apply now: prefills Greenhouse/Lever forms, opens the rest with your resume ready"
     elif counts.get("needs_description"):
         tip = "→ [bold]3[/] review: paste descriptions for LinkedIn jobs to tailor them"
     elif counts.get("new"):
@@ -238,7 +306,7 @@ def main_menu() -> None:
             ("7", "Settings", ""),
             ("8", "Open resumes folder", ""),
             ("9", "Find, tailor and send", f"option 1, then email every ready job (limit {cfg.get('applying.max_per_day', 10)}/day)"),
-            ("a", "Apply now", f"{counts.get('manual', 0)} tailored, waiting for you to apply on the website"),
+            ("a", "Apply now", f"{counts.get('manual', 0)} tailored: prefilled on Greenhouse/Lever, opened elsewhere"),
             ("m", "Switch model", f"now {llm.describe()}"),
             ("q", "Quit", ""),
         ]
@@ -405,7 +473,7 @@ def _actions_for(r) -> list[tuple[str, str]]:
     if s in ("low_match", "skipped_by_user") and r["description"]:
         acts.append(("t", "tailor anyway"))
     if s == "manual":
-        acts.append(("n", "apply now"))
+        acts.append(("n", "apply now (prefilled)"))
         acts.append(("a", "I applied"))
     if s in ("ready", "manual", "needs_description", "new", "error"):
         acts.append(("s", "skip"))
@@ -445,9 +513,13 @@ def _job_detail(cfg, job_id: str) -> None:
         elif choice == "t":
             _process(cfg, job_id, force=True)
         elif choice == "n":
-            _start_applying(r)
-            if _confirm("Did you apply?", False):
+            c = _start_applying(cfg, r)
+            if c == "y":
                 _mark_applied(conn, job_id)
+                return
+            if c == "s":
+                db.update(conn, job_id, status="skipped_by_user")
+                console.print("[dim]Skipped.[/]")
                 return
         elif choice == "a":
             _mark_applied(conn, job_id)
