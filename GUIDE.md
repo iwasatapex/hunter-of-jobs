@@ -6,13 +6,15 @@ Hunter of Jobs is a helper that looks for jobs for you, every day.
 
 It:
 
-1. **Finds jobs.** It reads the LinkedIn job-alert emails in your Gmail, plus the job pages of a
+1. **Finds jobs.** It reads the LinkedIn and Indeed job-alert emails in your Gmail, plus the job pages of a
    few companies (Groww, Databricks, Okta, Druva, CRED, Meesho, Paytm, Zeta).
 2. **Throws out the ones that don't fit.** It checks each job title and location against
    your list: Data Analyst, Business Analyst, BI, MIS and so on, in Delhi NCR or remote.
    Jobs with "Senior", "Manager", "Intern" and similar words in the title are skipped.
-3. **Gets the full job description.** It reads it from the job's public LinkedIn page,
-   without logging in.
+3. **Gets the full job description.** It looks for the same job on the company's own job
+   board, and for LinkedIn jobs it can read the job's public LinkedIn page, without logging
+   in. Indeed doesn't let programs read its job pages, so an Indeed job that isn't on a
+   company board waits as "Need the job description" for you to paste.
 4. **Scores each job** from 0 to 100 against your resume.
 5. **Writes a custom resume and a short email** for every job that scores 70 or more.
    It only reorders and rewrites what's already on your real resume. It never invents
@@ -37,7 +39,7 @@ laptop it's already done.
 - A Linux laptop with about **25 GB of free disk space** and **16 GB of RAM or more**
   (the AI model is big).
 - A **Gmail account** with **2-Step Verification** turned on.
-- **LinkedIn job alerts** sent to that Gmail address (step 6).
+- **LinkedIn and/or Indeed job alerts** sent to that Gmail address (step 6).
 
 ### Step 1: Install Python and Ollama
 
@@ -110,11 +112,15 @@ Your normal Gmail password won't work.
    Claude instead of the free local AI.
 4. In Gmail settings → **Forwarding and POP/IMAP**, make sure **IMAP is on**.
 
-### Step 6: Turn on LinkedIn job alerts
+### Step 6: Turn on LinkedIn and Indeed job alerts
 
 On LinkedIn, search for a job you want (for example "Data Analyst"), switch on
 **Set alert**, and choose to get it **by email, daily**. Do this for each kind of job you
 want. Hunter of Jobs reads these emails.
+
+On Indeed, search for the same jobs, then click **Get new jobs for this search by email**
+(or **Job alerts** in your profile). Use the same Gmail address. To turn Indeed off, set
+`sources.indeed_alerts.enabled: false` in `config.yaml`.
 
 ### Step 7: Add your resume
 

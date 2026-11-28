@@ -43,7 +43,7 @@ def send_ready(conn, cfg: Config, log=None) -> int:
     return sent
 
 
-NO_DESCRIPTION_NOTE = ("No public posting found for this LinkedIn job. Open the link, copy the description, "
+NO_DESCRIPTION_NOTE = ("No public posting found for this job. Open the link, copy the description, "
                        "and paste it from the menu (Review → Need the job description).")
 
 

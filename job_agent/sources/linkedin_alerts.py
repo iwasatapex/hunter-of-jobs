@@ -79,11 +79,16 @@ def _parse_fetch(parts) -> list[tuple[bytes, email.message.Message]]:
 
 
 def _iter_unread_alerts(cfg: Config, conn, log):
-    """Yield alert emails this agent hasn't processed yet, downloading bodies in batches."""
+    yield from iter_alert_emails(cfg, conn, log, senders=ALERT_SENDERS, name="LinkedIn",
+                                 days=int(cfg.get("sources.linkedin_alerts.lookback_days", 3)))
+
+
+def iter_alert_emails(cfg: Config, conn, log, *, senders: list[str], name: str, days: int):
+    """Yield alert emails from `senders` this agent hasn't processed yet, downloading bodies in
+    batches. Shared by the LinkedIn and Indeed readers."""
     if not (cfg.gmail_address and cfg.gmail_app_password):
         raise RuntimeError("GMAIL_ADDRESS / GMAIL_APP_PASSWORD not set in .env")
-    days = int(cfg.get("sources.linkedin_alerts.lookback_days", 3))
-    query = f'from:({" OR ".join(ALERT_SENDERS)}) newer_than:{days}d'
+    query = f'from:({" OR ".join(senders)}) newer_than:{days}d'
     imap = imaplib.IMAP4_SSL("imap.gmail.com", timeout=30)
     try:
         imap.login(cfg.gmail_address, cfg.gmail_app_password)
@@ -91,12 +96,12 @@ def _iter_unread_alerts(cfg: Config, conn, log):
         typ, data = imap.search(None, "X-GM-RAW", f'"{query}"')  # Gmail search syntax over IMAP
         nums = data[0].split() if typ == "OK" else []
         if not nums:
-            log(f"  📬 no LinkedIn alert emails in the last {days} days")
+            log(f"  📬 no {name} alert emails in the last {days} days")
             return
         # Headers only first (tiny), so already-processed emails are never downloaded.
         _, parts = imap.fetch(b",".join(nums), HEADER_FIELDS)
         todo = [num for num, hdr in _parse_fetch(parts) if not db.email_seen(conn, _message_key(hdr))]
-        log(f"  📬 {len(nums)} LinkedIn alert emails in the last {days} days, {len(todo)} not read before")
+        log(f"  📬 {len(nums)} {name} alert emails in the last {days} days, {len(todo)} not read before")
         for i in range(0, len(todo), BATCH):
             _, parts = imap.fetch(b",".join(todo[i:i + BATCH]), "(BODY.PEEK[])")  # PEEK: leave unread
             for _, msg in _parse_fetch(parts):

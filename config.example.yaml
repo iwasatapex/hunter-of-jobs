@@ -36,6 +36,10 @@ sources:
     fetch_pages: false              # true = read each job's public, logged-out LinkedIn page for its
                                     # description. Against LinkedIn's terms; LinkedIn may block it.
     max_pages_per_run: 40           # LinkedIn pages read per run, 4s apart (0 = no limit)
+  indeed_alerts:
+    enabled: true                   # reads Indeed job-alert emails from your Gmail. Descriptions come
+                                    # from company job boards; the rest you paste from the menu.
+    lookback_days: 3
   # Public job boards. The name is the part after the domain:
   #   boards.greenhouse.io/<name>   or   job-boards.greenhouse.io/<name>
   greenhouse: []

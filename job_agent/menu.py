@@ -29,7 +29,7 @@ console = Console(highlight=False)
 GROUPS = [
     ("ready", "Ready to email", "green"),
     ("manual", "Apply yourself (resume tailored, no email address)", "cyan"),
-    ("needs_description", "Need the job description (LinkedIn)", "yellow"),
+    ("needs_description", "Need the job description (LinkedIn/Indeed)", "yellow"),
     ("new", "Waiting to be scored", "magenta"),
     ("error", "Errors", "red"),
     ("low_match", "Skipped: poor fit", "white"),
@@ -277,7 +277,7 @@ def _header(cfg) -> dict:
     elif counts.get("manual"):
         tip = "→ [bold]a[/] apply now: prefills Greenhouse/Lever forms, opens the rest with your resume ready"
     elif counts.get("needs_description"):
-        tip = "→ [bold]3[/] review: paste descriptions for LinkedIn jobs to tailor them"
+        tip = "→ [bold]3[/] review: paste descriptions for LinkedIn/Indeed jobs to tailor them"
     elif counts.get("new"):
         tip = "→ [bold]2[/] score the jobs that are waiting"
     else:
@@ -297,7 +297,7 @@ def main_menu() -> None:
         limit = int(cfg.get("run.limit", 3) or 0)
         items = [
             ("1", "Find new jobs and tailor resumes",
-             f"LinkedIn alerts + job boards, then score {limit or 'all'}"),
+             f"LinkedIn/Indeed alerts + job boards, then score {limit or 'all'}"),
             ("2", "Score jobs already found", f"{counts.get('new', 0)} waiting, no fetching"),
             ("3", "Review results", "open resumes and links, apply, skip, paste descriptions"),
             ("4", "Send ready applications", f"{counts.get('ready', 0)} ready"),
@@ -571,7 +571,7 @@ def _send(cfg) -> None:
 # ------------------------------------------------------------------ 5: add by hand
 
 def _add_job(cfg) -> None:
-    console.print("\n[bold]Add a job[/] [dim](from LinkedIn, Naukri, a company site, anywhere)[/]")
+    console.print("\n[bold]Add a job[/] [dim](from LinkedIn, Indeed, Naukri, a company site, anywhere)[/]")
     company = _text("Company", required=True)
     title = _text("Job title", required=True)
     location = _text("Location (optional)")
@@ -720,7 +720,7 @@ def _pick_email_model(cfg) -> None:
     items = [(str(i), escape(n), "← in use" if n == current else "") for i, n in enumerate(names, 1)]
     items.append(("s", "Same as main model", "← in use" if not current else ""))
     console.print("\n[bold]Email-reading model[/] [dim](pulls job titles, companies and links out of LinkedIn "
-                  "alert emails. It runs on every email, so a small, fast model fits here.)[/]")
+                  "and Indeed alert emails. It runs on every email, so a small, fast model fits here.)[/]")
     _menu(items + [("b", "Back", "")])
     c = _ask("Choose", [k for k, *_ in items] + ["b"])
     if c == "b":

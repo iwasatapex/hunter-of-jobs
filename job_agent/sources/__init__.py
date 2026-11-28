@@ -1,6 +1,6 @@
 from ..config import Config
 from ..models import Job
-from . import ats, linkedin_alerts
+from . import ats, indeed_alerts, linkedin_alerts
 from .. import ui
 
 
@@ -28,4 +28,11 @@ def fetch_all(cfg: Config, log=None) -> list[Job]:
             jobs += found
         except Exception as e:
             log(f"  linkedin alerts: FAILED ({e})")
+    if cfg.get("sources.indeed_alerts.enabled", False):
+        try:
+            found = indeed_alerts.fetch(cfg, log=log)
+            log(f"  indeed alerts: {len(found)} jobs")
+            jobs += found
+        except Exception as e:
+            log(f"  indeed alerts: FAILED ({e})")
     return jobs

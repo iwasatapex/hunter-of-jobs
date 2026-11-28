@@ -63,3 +63,7 @@ VERIFY = obj({"claims": arr(obj({
 LINKEDIN_ALERT = obj({"jobs": arr(obj({
     "title": STR, "company": STR, "location": STR, "linkedin_job_id": STR,
 }))})
+
+INDEED_ALERT = obj({"jobs": arr(obj({
+    "title": STR, "company": STR, "location": STR, "indeed_job_key": STR,
+}))})

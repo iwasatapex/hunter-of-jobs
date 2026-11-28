@@ -38,11 +38,11 @@ def send_application(cfg: Config, to: str, subject: str, body: str, attachments:
 
 
 def check_gmail(cfg: Config, out=print) -> bool:
-    """Log in over IMAP and SMTP and count LinkedIn alerts. Reads only; sends nothing. True if both work."""
+    """Log in over IMAP and SMTP and count LinkedIn and Indeed alerts. Reads only; sends nothing. True if both work."""
     import imaplib
     import socket
 
-    from .sources.linkedin_alerts import ALERT_SENDERS
+    from .sources import indeed_alerts, linkedin_alerts
 
     if not (cfg.gmail_address and cfg.gmail_app_password):
         out("GMAIL_ADDRESS / GMAIL_APP_PASSWORD are not set in .env")
@@ -51,20 +51,24 @@ def check_gmail(cfg: Config, out=print) -> bool:
     previous_timeout = socket.getdefaulttimeout()
     socket.setdefaulttimeout(30)
     try:
-        return _check_gmail(cfg, out, imaplib, ALERT_SENDERS)
+        return _check_gmail(cfg, out, imaplib, {"LinkedIn": linkedin_alerts.ALERT_SENDERS,
+                                                 "Indeed": indeed_alerts.ALERT_SENDERS})
     finally:
         socket.setdefaulttimeout(previous_timeout)
 
 
-def _check_gmail(cfg: Config, out, imaplib, alert_senders) -> bool:
+def _check_gmail(cfg: Config, out, imaplib, alert_senders: dict[str, list[str]]) -> bool:
     ok = True
     try:
         imap = imaplib.IMAP4_SSL("imap.gmail.com", timeout=30)
         imap.login(cfg.gmail_address, cfg.gmail_app_password)
         imap.select("INBOX", readonly=True)
-        query = f'"from:({" OR ".join(alert_senders)}) newer_than:14d"'
-        _, data = imap.search(None, "X-GM-RAW", query)
-        out(f"  IMAP (reading)  OK: {len(data[0].split())} LinkedIn job-alert emails in the last 14 days")
+        counts = []
+        for name, senders in alert_senders.items():
+            query = f'"from:({" OR ".join(senders)}) newer_than:14d"'
+            _, data = imap.search(None, "X-GM-RAW", query)
+            counts.append(f"{len(data[0].split())} {name}")
+        out(f"  IMAP (reading)  OK: {', '.join(counts)} job-alert emails in the last 14 days")
         imap.logout()
     except Exception as e:
         ok = False

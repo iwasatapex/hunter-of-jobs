@@ -162,7 +162,7 @@ def main():
     s = sub.add_parser("menu", help="interactive menu (the default)")
     s.set_defaults(fn=cmd_menu)
 
-    s = sub.add_parser("check-email", help="test Gmail login and count LinkedIn alerts (sends nothing)")
+    s = sub.add_parser("check-email", help="test Gmail login and count LinkedIn/Indeed alerts (sends nothing)")
     s.set_defaults(fn=cmd_check_email)
 
     s = sub.add_parser("init-resume", help="import your PDF resume as the base resume")

@@ -7,6 +7,7 @@ emails applications where the posting asks for applications by email.
 
 ```
 LinkedIn alert emails (Gmail) ─┐
+Indeed alert emails (Gmail) ───┤
 Greenhouse boards ─────────────┼─> filter -> score (LLM) -> tailor (LLM) -> verify -> PDF
 Lever boards ──────────────────┘                                                   │
                                  posting gives an apply email? ── yes -> send (daily cap)
@@ -18,6 +19,10 @@ Lever boards ──────────────────┘          
 - **It never logs into LinkedIn**, never uses your account, and never uses Easy Apply. It
   reads the job-alert emails LinkedIn already sends you, then looks up the full posting on
   the company's public Greenhouse/Lever board.
+- **It never loads indeed.com either.** It reads Indeed's job-alert emails
+  (`donotreply@jobalert.indeed.com`) and looks each job up on the company's Greenhouse/Lever
+  board. Indeed's job pages refuse anything that isn't a real browser, so there is no page
+  fetch: an Indeed job no board has goes to `needs_description` and you paste it from the menu.
 - **Optional: public LinkedIn job pages.** With `sources.linkedin_alerts.fetch_pages: true`,
   jobs that aren't on a company board get their description from the job's public,
   logged-out LinkedIn page: one page every 4 seconds, up to `max_pages_per_run`. LinkedIn's
@@ -57,6 +62,9 @@ App passwords → create one → paste the 16 characters into `.env`. It is used
 **LinkedIn alerts:** on LinkedIn, search your target role, switch on "Set alert", and choose
 email delivery (daily). Turn on IMAP in Gmail settings → Forwarding and POP/IMAP.
 
+**Indeed alerts:** on Indeed, search your target role and turn on "Get new jobs for this
+search by email", sent to the same Gmail. `sources.indeed_alerts.enabled` turns this on or off.
+
 **Job boards:** add companies you like to `sources.greenhouse` / `sources.lever` in
 `config.yaml`. The name comes from their careers URL, for example
 `job-boards.greenhouse.io/stripe` → `stripe`.
@@ -80,7 +88,7 @@ It opens a menu. Type a number and press Enter:
 
 | # | What it does |
 |---|---|
-| 1 | **Find new jobs and tailor resumes.** Reads LinkedIn alerts and job boards, filters by keywords (free), then scores and tailors up to *Jobs per run* jobs. |
+| 1 | **Find new jobs and tailor resumes.** Reads LinkedIn and Indeed alerts and job boards, filters by keywords (free), then scores and tailors up to *Jobs per run* jobs. |
 | 2 | **Score jobs already found.** Same, without fetching. Use it to work through a backlog. |
 | 3 | **Review results.** Open each tailored resume or job link, read the email, mark "I applied", skip a job, retry errors, "tailor anyway" a job the model scored low, or paste the description for a LinkedIn job that had no public posting. |
 | 4 | **Send ready applications.** Shows the list and asks before sending anything. Respects the daily limit. |
@@ -113,8 +121,8 @@ jobagent send | skip <job-id> | check-email
 jobagent add --company "Acme" --title "Data Analyst" --url https://… < description.txt
 ```
 
-Statuses: `new` (waiting), `filtered` (keyword filter), `needs_description` (LinkedIn job with
-no public posting), `duplicate`, `low_match`, `error`, `manual` (tailored, apply on the
+Statuses: `new` (waiting), `filtered` (keyword filter), `needs_description` (LinkedIn/Indeed job
+with no public posting), `duplicate`, `low_match`, `error`, `manual` (tailored, apply on the
 website), `ready` (email prepared), `sent`, `applied` (you applied yourself), `skipped_by_user`.
 
 ## Run it daily (systemd user timer)
