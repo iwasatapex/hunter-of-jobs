@@ -1,13 +1,32 @@
 #!/usr/bin/env bash
 # jobagent: the one command. With no arguments it opens the interactive menu.
 # Subcommands (run, send, list, add, skip, check-email) still work for scripts and timers.
+#
+# Which Python runs it, first match wins:
+#   1. $JOBAGENT_PYTHON, if set in the environment
+#   2. JOBAGENT_PYTHON=... in this folder's .env (for example a conda env's bin/python)
+#   3. this folder's .venv, created on first run
 set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
-if [ ! -x "$DIR/.venv/bin/python" ]; then
-  echo "First run: setting up the Python environment…"
-  python3 -m venv "$DIR/.venv"
-  "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
+PY="${JOBAGENT_PYTHON:-}"
+if [ -z "$PY" ] && [ -f "$DIR/.env" ]; then
+  PY="$(sed -n 's/^[[:space:]]*JOBAGENT_PYTHON[[:space:]]*=[[:space:]]*//p' "$DIR/.env" | tail -n 1 | tr -d "\"'")"
+  PY="${PY/#\~/$HOME}"
 fi
 
-PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$DIR/.venv/bin/python" -m job_agent "$@"
+if [ -n "$PY" ]; then
+  if [ ! -x "$PY" ]; then
+    echo "JOBAGENT_PYTHON points to '$PY', which isn't a Python I can run. Fix it in .env." >&2
+    exit 1
+  fi
+else
+  PY="$DIR/.venv/bin/python"
+  if [ ! -x "$PY" ]; then
+    echo "First run: setting up the Python environment…"
+    python3 -m venv "$DIR/.venv"
+    "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
+  fi
+fi
+
+PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m job_agent "$@"

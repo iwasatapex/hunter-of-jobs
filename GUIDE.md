@@ -75,6 +75,14 @@ ln -sf "$PWD/jobagent" ~/.local/bin/jobagent
 The first time you run `jobagent`, it sets up everything else it needs by itself. This takes
 a minute.
 
+**Using conda?** You can use one of your conda environments instead. Install the packages into
+it with `conda activate myenv` and then `pip install -r requirements.txt`. Then, in step 5, also
+add this line to `.env` (with your environment's name):
+
+```
+JOBAGENT_PYTHON=~/miniconda3/envs/myenv/bin/python
+```
+
 ### Step 4: Create your settings files
 
 ```

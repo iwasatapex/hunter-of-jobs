@@ -37,7 +37,9 @@ Lever boards ──────────────────┘          
 
 ```bash
 git clone https://github.com/iwasatapex/hunter-of-jobs.git && cd hunter-of-jobs
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# either: let ./jobagent create .venv on first run, or install into a Python you already use
+#   (e.g. a conda env) and set JOBAGENT_PYTHON=/path/to/that/python in .env:
+#   /path/to/that/python -m pip install -r requirements.txt
 cp config.example.yaml config.yaml   # set your target titles, locations, boards
 cp .env.example .env                 # API key + Gmail app password
 ```
@@ -134,7 +136,7 @@ for jobs above `min_score`. The base resume is cached across calls. Keep the pre
 ## Tests
 
 ```bash
-.venv/bin/pip install pytest && .venv/bin/python -m pytest -q
+python -m pip install pytest && python -m pytest -q   # with the same Python that runs the tool
 ```
 
 ## License
