@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# jobagent: the one command. With no arguments it opens the interactive menu.
+# Subcommands (run, send, list, add, skip, check-email) still work for scripts and timers.
+set -euo pipefail
+DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+if [ ! -x "$DIR/.venv/bin/python" ]; then
+  echo "First run: setting up the Python environment…"
+  python3 -m venv "$DIR/.venv"
+  "$DIR/.venv/bin/pip" install -q -r "$DIR/requirements.txt"
+fi
+
+PYTHONPATH="$DIR${PYTHONPATH:+:$PYTHONPATH}" exec "$DIR/.venv/bin/python" -m job_agent "$@"

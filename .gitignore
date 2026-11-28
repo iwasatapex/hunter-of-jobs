@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.env
+config.yaml
+data/
+output/
+*.pdf
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/

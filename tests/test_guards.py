@@ -1,0 +1,95 @@
+from pathlib import Path
+
+from job_agent import render
+from job_agent.matcher import validated_apply_email
+from job_agent.sources.ats import _slug_candidates
+from job_agent.tailor import merge, numbers_not_in_base, scrub_email
+
+BASE = {
+    "name": "Asha Rao", "headline": "Data Analyst",
+    "contact": {"email": "asha@example.com", "phone": "+91 90000 00000", "location": "Bengaluru",
+                "links": ["github.com/asha"]},
+    "summary": "Analyst with SQL and Python.",
+    "experience": [
+        {"company": "Acme", "title": "Data Analyst", "location": "Bengaluru", "start": "2022", "end": "Present",
+         "bullets": ["Cut report time by 40% using SQL views", "Built Tableau dashboards for 12 teams"]},
+        {"company": "Beta", "title": "Intern", "location": "", "start": "2021", "end": "2022",
+         "bullets": ["Cleaned survey data in pandas"]},
+    ],
+    "projects": [{"name": "SQL Tutor", "link": "", "bullets": ["Interactive SQL sandbox"]},
+                 {"name": "Other", "link": "", "bullets": ["Something else"]}],
+    "education": [{"school": "XYZ University", "degree": "B.Tech", "start": "2017", "end": "2021", "details": []}],
+    "skills": [{"category": "Tools", "items": ["SQL", "Python", "Tableau", "pandas"]}],
+    "certifications": [], "other_sections": [],
+}
+
+
+def test_email_must_appear_in_posting():
+    desc = "Send your CV to careers@acme.com with the subject line Data Analyst."
+    assert validated_apply_email("careers@acme.com", "Send your CV to careers@acme.com", desc) == "careers@acme.com"
+    assert validated_apply_email("jobs@acme.com", "", desc) == ""          # hallucinated
+    assert validated_apply_email("not-an-email", "", desc) == ""
+
+
+def test_email_rejects_non_hiring_inboxes():
+    desc = "Questions about privacy? privacy@acme.com. Accommodations: accommodations@acme.com"
+    assert validated_apply_email("privacy@acme.com", "", desc) == ""
+    assert validated_apply_email("accommodations@acme.com", "", desc) == ""
+
+
+def test_merge_locks_structure_and_filters_skills():
+    t = {
+        "headline": "SQL Data Analyst", "summary": "x",
+        "experience": [{"index": 0, "bullets": ["Built Tableau dashboards for 12 teams"]},
+                       {"index": 5, "bullets": ["bogus role"]}],
+        "projects": [{"index": 0, "bullets": []}, {"index": 0, "bullets": ["dup"]}],
+        "skills": [{"category": "Core", "items": ["SQL", "Kubernetes", "tableau"]}],
+        "email_subject": "", "email_body": "",
+    }
+    out = merge(BASE, t)
+    assert [r["company"] for r in out["experience"]] == ["Acme", "Beta"]   # all roles kept, order kept
+    assert out["experience"][0]["title"] == "Data Analyst"
+    assert out["experience"][1]["bullets"] == ["Cleaned survey data in pandas"]  # untouched
+    assert len(out["projects"]) == 1 and out["projects"][0]["bullets"] == ["Interactive SQL sandbox"]
+    assert out["skills"] == [{"category": "Core", "items": ["SQL", "tableau"]}]  # Kubernetes dropped
+    assert out["education"] == BASE["education"]
+
+
+def test_numbers_must_exist_in_base():
+    out = merge(BASE, {"headline": "", "summary": "",
+                       "experience": [{"index": 0, "bullets": ["Cut report time by 60% using SQL views"]}],
+                       "projects": [], "skills": [], "email_subject": "", "email_body": ""})
+    assert numbers_not_in_base(BASE, out) == ["60"]
+
+
+def test_scrub_email_removes_only_flagged_sentence():
+    body = ("Dear Hiring Team,\n\nI am applying for the Data Analyst role. "
+            "I am well-equipped to support your sales planning objectives. "
+            "I tracked KPIs and NPS at Acme Support.\n\nBest regards,\nAsha")
+    out, leftover = scrub_email(body, ["I am well-equipped to support your sales planning objectives."])
+    assert leftover == []
+    assert "sales planning" not in out
+    assert "I tracked KPIs and NPS at Acme Support." in out and out.startswith("Dear Hiring Team,")
+
+
+def test_scrub_email_tolerates_loose_quoting():
+    body = ("Hello,\n\nI'm comfortable working with Product, Engineering and Business stakeholders, "
+            "and I thrive in fast-paced, high-ownership environments. I built CleanCSV in Python.\n\nAsha")
+    claim = "I’m comfortable working with Product, Engineering & Business stakeholders and thrive in fast-paced environments"
+    out, leftover = scrub_email(body, [claim])
+    assert leftover == [] and "stakeholders" not in out and "CleanCSV" in out
+
+
+def test_scrub_email_reports_claims_not_in_email():
+    out, leftover = scrub_email("Hello there. Thanks.", ["Led a team of 40 analysts"])
+    assert leftover == ["Led a team of 40 analysts"] and out == "Hello there. Thanks."
+
+
+def test_slug_candidates():
+    assert "acme" in _slug_candidates("Acme Technologies Pvt Ltd")
+    assert "acme-labs" in _slug_candidates("Acme Labs")
+
+
+def test_render_produces_pdf(tmp_path: Path):
+    pdf = render.render(BASE, tmp_path / "r.pdf")
+    assert pdf.read_bytes()[:4] == b"%PDF"

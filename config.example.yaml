@@ -1,0 +1,56 @@
+# Copy to config.yaml and edit.
+
+candidate:
+  name: "Your Name"                 # used to sign application emails
+  # Anything the matcher should know that isn't on the resume:
+  notes: "Open to remote or hybrid. Authorized to work in India. Notice period 30 days."
+
+llm:
+  provider: ollama          # ollama (local, free) or claude (needs ANTHROPIC_API_KEY in .env)
+  model: "ornith:35b"       # scores jobs, tailors resumes, fact-checks; ignored for claude
+  email_model: "hf.co/XHToken/Spark-X2.6-4B-GGUF:Q8_0"   # backup only: reads an alert email whose layout the built-in reader doesn't know
+  num_ctx: 16384            # context window for the local model; raise if outputs get cut off
+  think: false              # true = let the local model reason first (better, much slower)
+
+run:
+  limit: 3                  # jobs scored + tailored per run (0 = all); the free keyword filter always sees everything
+  live: true                # stream the model's writing to the screen while it works
+
+resume:
+  # Any order of: summary, experience, projects, skills, education, certifications, other
+  section_order: [summary, experience, projects, skills, education, certifications, other]
+
+search:
+  # A job must contain at least one of these (case-insensitive) in its title.
+  target_titles: ["Data Analyst", "SQL Developer", "BI Analyst", "Business Intelligence"]
+  # Skip titles containing any of these.
+  exclude_title_words: ["Principal", "Director", "Staff", "Intern", "Manager"]
+  # Location must contain one of these (case-insensitive). Empty list = any location.
+  locations: ["Remote", "India", "Bengaluru", "Bangalore"]
+  exclude_companies: []             # e.g. your current employer
+
+sources:
+  linkedin_alerts:
+    enabled: true                   # reads LinkedIn job-alert emails from your Gmail
+    lookback_days: 3
+    fetch_pages: false              # true = read each job's public, logged-out LinkedIn page for its
+                                    # description. Against LinkedIn's terms; LinkedIn may block it.
+    max_pages_per_run: 40           # LinkedIn pages read per run, 4s apart (0 = no limit)
+  # Public job boards. The name is the part after the domain:
+  #   boards.greenhouse.io/<name>   or   job-boards.greenhouse.io/<name>
+  greenhouse: []
+  #   jobs.lever.co/<name>
+  lever: []
+
+matching:
+  min_score: 70                     # 0-100; jobs below this are skipped
+
+applying:
+  # true  = find, score, tailor and prepare emails, but send nothing (status "ready").
+  # false = send automatically. Flip this only after you've reviewed a dry run.
+  dry_run: true
+  max_per_day: 10                   # hard cap on emails sent per calendar day
+  bcc_yourself: true                # get a copy of every application in your inbox
+  attach: tailored                  # which resume goes on each email: tailored | original | both
+  original_resume: ""               # path (relative to this folder) of your own PDF, for original/both
+  page_format: "A4"                 # or "Letter"
