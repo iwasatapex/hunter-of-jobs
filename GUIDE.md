@@ -204,12 +204,15 @@ jobagent
 ```
 
 A menu opens. At the top, a box shows what's waiting for you. The line starting with **→**
-tells you what to do next. Usually that's:
+tells you what to do next. Usually that's **a** (Apply now):
 
-- Press **3** (Review results), then pick **Apply yourself**.
-- Pick a job. Press **l** to open the job on LinkedIn and **o** to open your custom resume.
-- Apply on LinkedIn using that PDF.
-- Back in the menu, press **a** so it knows you applied.
+1. Press **a**. It goes through your tailored jobs one by one, best match first.
+2. For each job it opens the job page in your browser, and opens the folder with your custom
+   resume already selected.
+3. Click Apply on the website. When it asks for a resume, drag the selected PDF into the
+   upload box. If there's a cover-letter box, you can paste in the email text the menu shows.
+4. Back in the terminal, press **y** if you applied, **s** to skip the job for good, **n** to
+   decide later, or **q** to stop.
 
 To leave the menu, press **q**. To stop anything that's running, press **Ctrl+C**. It goes
 back to the menu, and finished work is never lost.
@@ -229,6 +232,7 @@ Type the number or letter, then press **Enter**.
 | **7** | Settings: how many jobs per run, lowest score to apply for, emails per day, and so on |
 | **8** | Open the folder with your custom resumes |
 | **9** | Find, make resumes **and send** in one go (asks once before starting) |
+| **a** | Apply now: opens each tailored job and its resume, one by one |
 | **m** | Choose which AI model to use |
 | **q** | Quit |
 

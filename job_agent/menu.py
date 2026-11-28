@@ -119,6 +119,59 @@ def _open(target: str) -> None:
         console.print(f"[red]Couldn't open it ({escape(str(e))}). Path: {escape(target)}[/]")
 
 
+def _reveal(path: str) -> None:
+    """Open the file manager with this file selected, so it can be dragged into an upload box."""
+    try:
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1",
+                        "--object-path", "/org/freedesktop/FileManager1",
+                        "--method", "org.freedesktop.FileManager1.ShowItems", f"['{Path(path).as_uri()}']", ""],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=True)
+        console.print(f"[dim]Showing {escape(Path(path).name)} in the file manager[/]")
+    except (OSError, subprocess.SubprocessError):
+        _open(str(Path(path).parent))
+
+
+def _start_applying(r) -> None:
+    """Open the job page and show the tailored resume, ready to drag into the upload box."""
+    console.print("[bold]Opening the job page and your tailored resume…[/]")
+    if r["url"]:
+        _open(r["url"])
+    if r["resume_pdf"] and Path(r["resume_pdf"]).exists():
+        _reveal(r["resume_pdf"])
+        console.print(f"[dim]Upload this file when the site asks for a resume: {escape(r['resume_pdf'])}[/]")
+    if r["email_body"]:
+        console.print("[dim]If there's a cover-letter box, the email text above fits it.[/]")
+
+
+def _mark_applied(conn, job_id: str) -> None:
+    db.update(conn, job_id, status="applied", sent_at=datetime.now().isoformat(timespec="seconds"))
+    console.print("[green]Marked as applied. Good luck![/]")
+
+
+def _apply_queue(cfg) -> None:
+    """Go through every tailored job you still have to apply to yourself, best score first."""
+    conn = db.connect()
+    rows = sorted(db.by_status(conn, "manual"), key=lambda r: -(r["score"] or 0))
+    if not rows:
+        console.print("[yellow]No tailored jobs are waiting for you to apply. Choose 1 to find more.[/]")
+        return
+    done = 0
+    for i, r in enumerate(rows, 1):
+        console.print(f"\n[bold cyan]Job {i} of {len(rows)}[/]")
+        _print_job(r)
+        _start_applying(r)
+        c = _ask("y = I applied   s = skip this job   n = next (decide later)   q = stop", ["y", "s", "n", "q"], "n")
+        if c == "y":
+            _mark_applied(conn, r["id"])
+            done += 1
+        elif c == "s":
+            db.update(conn, r["id"], status="skipped_by_user")
+            console.print("[dim]Skipped.[/]")
+        elif c == "q":
+            break
+    console.print(f"\n[bold]{done} marked as applied this time.[/]")
+
+
 def _reload():
     cfg = load_config()
     llm.configure(cfg)
@@ -153,7 +206,7 @@ def _header(cfg) -> dict:
     if counts.get("ready"):
         tip = "→ [bold]3[/] review the emails, then [bold]4[/] send them"
     elif counts.get("manual"):
-        tip = "→ [bold]3[/] review: open each tailored resume and apply on the website"
+        tip = "→ [bold]a[/] apply now: opens each job and its tailored resume, one by one"
     elif counts.get("needs_description"):
         tip = "→ [bold]3[/] review: paste descriptions for LinkedIn jobs to tailor them"
     elif counts.get("new"):
@@ -184,6 +237,7 @@ def main_menu() -> None:
             ("7", "Settings", ""),
             ("8", "Open resumes folder", ""),
             ("9", "Find, tailor and send", f"option 1, then email every ready job (limit {cfg.get('applying.max_per_day', 10)}/day)"),
+            ("a", "Apply now", f"{counts.get('manual', 0)} tailored, waiting for you to apply on the website"),
             ("m", "Switch model", f"now {llm.describe()}"),
             ("q", "Quit", ""),
         ]
@@ -350,6 +404,7 @@ def _actions_for(r) -> list[tuple[str, str]]:
     if s in ("low_match", "skipped_by_user") and r["description"]:
         acts.append(("t", "tailor anyway"))
     if s == "manual":
+        acts.append(("n", "apply now"))
         acts.append(("a", "I applied"))
     if s in ("ready", "manual", "needs_description", "new", "error"):
         acts.append(("s", "skip"))
@@ -388,9 +443,13 @@ def _job_detail(cfg, job_id: str) -> None:
             _process(cfg, job_id, skip_prefilter=True)
         elif choice == "t":
             _process(cfg, job_id, force=True)
+        elif choice == "n":
+            _start_applying(r)
+            if _confirm("Did you apply?", False):
+                _mark_applied(conn, job_id)
+                return
         elif choice == "a":
-            db.update(conn, job_id, status="applied", sent_at=datetime.now().isoformat(timespec="seconds"))
-            console.print("[green]Marked as applied. Good luck![/]")
+            _mark_applied(conn, job_id)
             return
         elif choice == "s":
             db.update(conn, job_id, status="skipped_by_user")
@@ -606,5 +665,6 @@ ACTIONS = {
     "7": _settings_menu,
     "8": _open_folder,
     "9": _run_and_send,
+    "a": _apply_queue,
     "m": _choose_model,
 }

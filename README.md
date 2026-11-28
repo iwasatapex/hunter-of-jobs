@@ -76,6 +76,7 @@ It opens a menu. Type a number and press Enter:
 | 7 | **Settings.** Dry run or auto-send, jobs per run, live view, minimum score, daily limit, attachments, model. Saved to `config.yaml` with its comments kept. |
 | 8 | **Open resumes folder.** |
 | 9 | **Find, tailor and send.** Does option 1, then emails every job that ends up ready, including ones left from earlier runs. It asks once before it starts, works even in dry-run mode, and keeps to the daily limit. |
+| a | **Apply now.** Walks through every tailored job you apply to yourself, best score first: opens the job page, shows the PDF selected in the file manager (ready to drag into the upload box), then asks applied / skip / later / stop. |
 | m | **Switch model.** Pick any model installed in Ollama, or Claude. Same as Settings → Model. |
 
 Ctrl+C during any run stops it and returns to the menu. Finished work is always kept.
