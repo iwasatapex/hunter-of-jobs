@@ -121,11 +121,15 @@ def already_handled(conn, company: str, title: str, exclude_id: str) -> bool:
     ).fetchone() is not None
 
 
-def email_already_used(conn, address: str, exclude_id: str) -> bool:
+def email_already_used(conn, address: str, exclude_id: str, statuses: tuple[str, ...] = ("sent", "ready")) -> bool:
+    marks = ",".join("?" * len(statuses))
     return conn.execute(
-        "SELECT 1 FROM jobs WHERE id != ? AND lower(apply_email) = lower(?) AND status IN ('sent', 'ready')",
-        (exclude_id, address),
+        f"SELECT 1 FROM jobs WHERE id != ? AND lower(apply_email) = lower(?) AND status IN ({marks})",
+        (exclude_id, address, *statuses),
     ).fetchone() is not None
+
+
+DONE = ("sent", "applied")  # you already applied; re-adding the job must not start it over
 
 
 def status_counts(conn) -> dict[str, int]:

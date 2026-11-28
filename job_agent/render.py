@@ -57,13 +57,18 @@ class _PDF(FPDF):
             self.add_page()
         y = self.get_y()
         self.font("", 9.5, MUTED)
-        right_w = self.get_string_width(self.t(right)) + 4 if right else 0
-        if right:
+        # Capped at half the line: a long project link would otherwise leave the title no width,
+        # and fpdf stops with "not enough horizontal space".
+        right_w = min(self.get_string_width(self.t(right)) + 4, self.epw / 2) if right else 0
+        right_end = y
+        if right:  # wraps onto a second line only when it had to be capped
             self.set_xy(self.w - self.r_margin - right_w, y)
-            self.cell(right_w, 5, self.t(right), align="R")
+            self.multi_cell(right_w, 5, self.t(right), align="R", new_x="LMARGIN", new_y="NEXT")
+            right_end = self.get_y()
         self.set_xy(self.l_margin, y)
         self.font(style, 10)
         self.multi_cell(self.epw - right_w, 5, self.t(left), align="L", new_x="LMARGIN", new_y="NEXT")
+        self.set_y(max(self.get_y(), right_end))
 
     def bullets(self, items: list[str]):
         self.font("", 9.8)

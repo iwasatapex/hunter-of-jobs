@@ -51,14 +51,21 @@ def passes_prefilter(job, cfg: Config) -> str | None:
     return None
 
 
+def _contains_address(text: str, address: str) -> bool:
+    """The whole address, not part of a longer one: "careers@acme.co" must not match inside
+    "careers@acme.co.uk" (another domain) or "hr.careers@acme.co"."""
+    pattern = r"(?<![A-Za-z0-9._%+-])" + re.escape(address) + r"(?![A-Za-z0-9_%+-]|\.[A-Za-z0-9])"
+    return re.search(pattern, text or "", re.I) is not None
+
+
 def validated_apply_email(address: str, quote: str, description: str) -> str:
     """Only trust an address that literally appears in the posting and looks like a hiring inbox."""
     address = (address or "").strip().strip(".,;:()<>").lower()
     if not address or not EMAIL_RE.match(address):
         return ""
-    if address not in description.lower():
+    if not _contains_address(description, address):
         return ""  # model made it up or mangled it
-    if quote and address not in quote.lower():
+    if quote and not _contains_address(quote, address):
         return ""
     if BAD_LOCAL_PARTS.match(address.split("@")[0]):
         return ""

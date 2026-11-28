@@ -37,5 +37,5 @@ def import_pdf(path: Path) -> dict:
 
 def load_base() -> dict:
     if not BASE_RESUME.exists():
-        raise SystemExit("No base resume yet. Run:  python -m job_agent init-resume path/to/resume.pdf")
+        raise SystemExit("No base resume yet. Run:  hunt init-resume path/to/resume.pdf")
     return json.loads(BASE_RESUME.read_text(encoding="utf-8"))

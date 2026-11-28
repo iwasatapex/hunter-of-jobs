@@ -167,15 +167,23 @@ _NOT_THIS = {
     "salary_expectation": re.compile(r"\b(current|present|existing|last|previous)\s+(ctc|salary|compensation|pay|package)\b"),
     # total years is not years with one skill ("years of experience with SQL")
     "years_experience": re.compile(r"\bexperience\s+(with|in|using|on|doing)\s+(?!years?\b)\w"),
+    # where you live is not where you'd work ("willing to relocate?", "preferred office location")
+    "location": re.compile(r"\b(relocat\w*|willing|prefer\w*|office|onsite|on-site|commut\w*|hybrid)\b"),
 }
+
+# Fields about someone else: your email in "Referrer's email" is a wrong answer.
+_SOMEONE_ELSE = re.compile(r"\b(referr\w*|referee|referred|reference|emergency|recruiter|"
+                           r"manager'?s|supervisor'?s)\b")
 
 
 def answer_for(name_attr: str, hint: str) -> str | None:
     """Which profile key a form field is asking for, or None if it is not one we know."""
+    low = " ".join((hint or "").lower().split())
+    if _SOMEONE_ELSE.search(low):
+        return None
     key = _NAME_ATTR.get((name_attr or "").strip().lower())
     if key:
         return key
-    low = " ".join((hint or "").lower().split())
     for key, phrases in _ALIASES:
         if any(_has_phrase(low, p) for p in phrases):
             return None if key in _NOT_THIS and _NOT_THIS[key].search(low) else key

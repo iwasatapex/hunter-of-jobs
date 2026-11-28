@@ -72,6 +72,17 @@ def test_answer_for_prefers_the_name_attribute_and_specific_labels():
     assert apply.answer_for("question_1", "what is your notice period?") == "notice_period"
 
 
+def test_answer_for_leaves_questions_about_someone_else_or_another_place_blank():
+    assert apply.answer_for("question_1", "referrer's email") is None
+    assert apply.answer_for("question_1", "who referred you? name and email") is None
+    assert apply.answer_for("question_1", "reference phone number") is None
+    assert apply.answer_for("email", "email referral email") is None  # even with a matching name attribute
+    assert apply.answer_for("question_1", "are you willing to relocate to our location?") is None
+    assert apply.answer_for("question_1", "preferred office location") is None
+    assert apply.answer_for("question_1", "which city are you based in?") == "location"
+    assert apply.answer_for("question_1", "current location") == "location"
+
+
 def test_apply_url_uses_the_canonical_ats_form():
     gh = {"id": "greenhouse:acme:123", "url": "https://job-boards.greenhouse.io/acme/jobs/123"}
     assert apply.apply_url(gh) == "https://job-boards.greenhouse.io/acme/jobs/123"

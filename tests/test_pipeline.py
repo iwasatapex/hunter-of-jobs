@@ -119,3 +119,21 @@ def test_an_unexpected_error_fails_one_job_not_the_run(env, monkeypatch):
     counts = pipeline.run(FakeCfg(), BASE, send=False, fetch=False, log=lambda *_: None)
     assert counts == {"error": 1, "manual": 1}
     assert "disk full" in db.get(conn, "x")["error"]
+
+
+def test_an_inbox_already_emailed_is_never_emailed_again(env, monkeypatch):
+    from job_agent import mailer
+    conn = db.connect()
+    for jid in ("manual:a", "manual:b"):
+        db.insert_job(conn, Job(jid, "manual", "Acme", f"Data Analyst {jid}", "", "", "desc"))
+    db.update(conn, "manual:a", status="sent", apply_email="jobs@acme.com", sent_at="2026-01-01T10:00:00")
+    # e.g. "undo skip" put this one back to ready after the other was sent
+    db.update(conn, "manual:b", status="ready", apply_email="jobs@acme.com", resume_pdf="/tmp/fake.pdf",
+              email_subject="S", email_body="B")
+    sent = []
+    monkeypatch.setattr(mailer, "send_application", lambda *a: sent.append(a))
+    monkeypatch.setattr(mailer, "attachments_for", lambda cfg, pdf: [pdf])
+    assert pipeline.send_ready(conn, FakeCfg(), log=lambda m: None) == 0
+    assert sent == []
+    row = db.get(conn, "manual:b")
+    assert row["status"] == "manual" and row["apply_email"] is None

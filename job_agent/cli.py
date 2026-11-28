@@ -41,10 +41,14 @@ def cmd_add(args, cfg):
     text = Path(args.description_file).read_text(encoding="utf-8") if args.description_file else sys.stdin.read()
     jid = "manual:" + hashlib.sha1(f"{args.company}|{args.title}|{args.url}".encode()).hexdigest()[:12]
     conn = db.connect()
+    existing = db.get(conn, jid)
+    if existing and existing["status"] in db.DONE:
+        raise SystemExit(f"You already applied to this job ({existing['status']} "
+                         f"{(existing['sent_at'] or '')[:10]}), so it wasn't added again: {jid}")
     job = Job(id=jid, source="manual", company=args.company, title=args.title,
               location=args.location or "", url=args.url or "", description=text.strip())
     if not db.insert_job(conn, job):
-        db.update(conn, jid, description=job.description, status="new")
+        db.update(conn, jid, description=job.description, status="new", error=None)
     print(f"Added {jid}. It will be processed on the next `run` (or `run --no-fetch` now).")
 
 

@@ -267,9 +267,14 @@ def _ask_openrouter(system: str, user: str, schema: dict, label: str = "") -> di
     if choice.get("finish_reason") == "length":
         raise LLMError("OpenRouter output was cut off")
     try:
-        return json.loads(_json_text(text))
+        result = json.loads(_json_text(text))
     except json.JSONDecodeError as e:
         raise LLMError(f"OpenRouter model returned invalid JSON: {e}") from e
+    # Some free models ignore the schema; a missing field would otherwise crash the step as a KeyError.
+    missing = [k for k in schema.get("required", []) if not isinstance(result, dict) or k not in result]
+    if missing:
+        raise LLMError(f"OpenRouter model's answer is missing {', '.join(missing)}")
+    return result
 
 
 # ---------------------------------------------------------------- Claude

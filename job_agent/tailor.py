@@ -240,8 +240,22 @@ def _verify(base: dict, tailored: dict, email_body: str, job, candidate_name: st
     return problems, claims
 
 
+def _resume_sentences(tailored: dict) -> list[str]:
+    text = "\n".join([tailored["headline"], tailored["summary"]]
+                     + [b for r in tailored["experience"] for b in r["bullets"]]
+                     + [b for p in tailored["projects"] for b in p["bullets"]])
+    return [m.group() for m in _SENTENCE_RE.finditer(text)]
+
+
+def subject_for(job, candidate_name: str) -> str:
+    """Written in code, not by the model: the fact-check never reads the subject line."""
+    return " — ".join(x for x in (f"Application: {' '.join(job['title'].split())}",
+                                  " ".join((candidate_name or "").split())) if x)
+
+
 def tailor(job, base: dict, candidate_name: str) -> tuple[dict, str, str]:
     """Returns (tailored_resume, email_subject, email_body). Raises TailorError."""
+    subject = subject_for(job, candidate_name)
     system = SYSTEM.format(resume=json.dumps(base, ensure_ascii=False))
     user = (f"Candidate name: {candidate_name}\nCompany: {job['company']}\nTitle: {job['title']}\n"
             f"Location: {job['location']}\n\n<job_posting>\n{job['description'][:llm.max_posting_chars()]}\n</job_posting>")
@@ -254,7 +268,7 @@ def tailor(job, base: dict, candidate_name: str) -> tuple[dict, str, str]:
         problems, claims = _verify(base, tailored, t["email_body"], job, candidate_name)
         if not problems:
             ui.ok("  ✓ fact-check passed")
-            return tailored, t["email_subject"].strip(), t["email_body"].strip()
+            return tailored, subject, t["email_body"].strip()
         ui.warn(f"  ⚠ fact-check flagged {len(problems)} claim(s):")
         for p in problems:
             ui.warn(f"      - {p[:160]}")
@@ -262,10 +276,13 @@ def tailor(job, base: dict, candidate_name: str) -> tuple[dict, str, str]:
                     "Fix all of these and keep everything else grounded:\n- " + "\n- ".join(problems))
 
     # Last resort: if every remaining problem is a sentence in the email (resume itself is clean),
-    # delete those sentences. Number problems only come from the resume, so they block this path.
-    if len(claims) == len(problems):
+    # delete those sentences. Number problems only come from the resume, so they block this path,
+    # and so does a claim that is also in the resume: the checker quotes it once, and deleting it
+    # from the email would send the resume with it still there.
+    in_resume = any(_matches(c, s) for c in claims for s in _resume_sentences(tailored))
+    if len(claims) == len(problems) and not in_resume:
         body, leftover = scrub_email(t["email_body"], claims)
         if not leftover and not email_shape_problems(body, candidate_name):
             ui.ok(f"  ✓ removed {len(claims)} unsupported sentence(s) from the email; resume itself was clean")
-            return tailored, t["email_subject"].strip(), body
+            return tailored, subject, body
     raise TailorError("Unsupported claims after retry: " + "; ".join(problems))

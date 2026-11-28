@@ -30,6 +30,14 @@ def send_ready(conn, cfg: Config, log=None) -> int:
         if db.sent_today(conn) >= cap:
             log(f"  daily cap of {cap} reached; remaining applications stay 'ready'")
             break
+        # Checked again here, not only when tailoring: "undo skip" can put back a job whose
+        # address another application has emailed since.
+        if db.email_already_used(conn, job["apply_email"], job["id"], statuses=("sent",)):
+            db.update(conn, job["id"], status="manual", apply_email=None,
+                      match_notes=(job["match_notes"] or "") + " | apply address already used for another application")
+            log(f"  NOT SENT  {job['company']} — {job['title']}: {job['apply_email']} was already emailed; "
+                "apply to this one yourself")
+            continue
         try:
             mailer.send_application(cfg, job["apply_email"], job["email_subject"], job["email_body"],
                                     mailer.attachments_for(cfg, Path(job["resume_pdf"])))

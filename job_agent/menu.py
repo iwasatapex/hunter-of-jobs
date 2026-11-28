@@ -585,6 +585,11 @@ def _add_job(cfg) -> None:
         return
     job_id = "manual:" + hashlib.sha1(f"{company}|{title}|{url}".encode()).hexdigest()[:12]
     conn = db.connect()
+    existing = db.get(conn, job_id)
+    if existing and existing["status"] in db.DONE:
+        console.print(f"[yellow]You already applied to this job ({LABEL[existing['status']].lower()} "
+                      f"{(existing['sent_at'] or '')[:10]}), so it wasn't added again.[/]")
+        return
     job = Job(id=job_id, source="manual", company=company, title=title, location=location, url=url,
               description=text)
     if not db.insert_job(conn, job):

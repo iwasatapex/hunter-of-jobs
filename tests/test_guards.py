@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 
 from job_agent import render
@@ -29,6 +30,14 @@ def test_email_must_appear_in_posting():
     assert validated_apply_email("careers@acme.com", "Send your CV to careers@acme.com", desc) == "careers@acme.com"
     assert validated_apply_email("jobs@acme.com", "", desc) == ""          # hallucinated
     assert validated_apply_email("not-an-email", "", desc) == ""
+
+
+def test_email_must_be_the_whole_address_in_the_posting():
+    desc = "Apply: send your CV to careers@acme.co.uk or hr.jobs@acme.com."
+    assert validated_apply_email("careers@acme.co", "", desc) == ""        # another domain
+    assert validated_apply_email("jobs@acme.com", "", desc) == ""          # part of hr.jobs@
+    assert validated_apply_email("careers@acme.co.uk", "", desc) == "careers@acme.co.uk"
+    assert validated_apply_email("hr.jobs@acme.com", "", desc) == "hr.jobs@acme.com"  # sentence full stop is fine
 
 
 def test_email_rejects_non_hiring_inboxes():
@@ -93,6 +102,17 @@ def test_slug_candidates():
 def test_render_produces_pdf(tmp_path: Path):
     pdf = render.render(BASE, tmp_path / "r.pdf")
     assert pdf.read_bytes()[:4] == b"%PDF"
+
+
+def test_render_survives_a_link_wider_than_the_page(tmp_path: Path):
+    r = copy.deepcopy(BASE)
+    r["projects"][0]["link"] = "https://github.com/" + "very-long-repository-name-" * 8
+    assert render.render(r, tmp_path / "r.pdf").read_bytes()[:4] == b"%PDF"
+
+
+def test_subject_is_written_in_code():
+    from job_agent.tailor import subject_for
+    assert subject_for({"title": " Data  Analyst "}, "Asha Rao") == "Application: Data Analyst — Asha Rao"
 
 
 def test_boilerplate_sentences_never_count_as_claims():
@@ -161,3 +181,20 @@ def test_email_must_be_a_real_signed_letter():
     assert email_shape_problems("PLACEHOLDER", "Asha Rao")                       # what a cloud model returned
     assert any("placeholder" in p for p in email_shape_problems(letter.replace("Acme", "[Company]"), "Asha Rao"))
     assert any("signed" in p for p in email_shape_problems(letter.replace("Asha Rao", "Me"), "Asha Rao"))
+
+
+def test_claim_also_in_the_resume_is_never_scrubbed_from_the_email_only(monkeypatch):
+    from job_agent import tailor as t
+    claim = "Built lending risk models for the credit team"
+    answer = {"headline": "Data Analyst", "summary": claim + ".",
+              "experience": [], "projects": [], "skills": [], "email_subject": "",
+              "email_body": claim + ". " + " ".join(["word"] * 60) + " Asha Rao"}
+    monkeypatch.setattr(t.llm, "ask_json", lambda system, user, schema, **kw:
+                        {"claims": [{"text": claim, "reason": "not in base", "kind": "new_skill_tool_or_domain"}]}
+                        if schema is t.schemas.VERIFY else answer)
+    monkeypatch.setattr(t.ui, "step", lambda *a: None)
+    monkeypatch.setattr(t.ui, "warn", lambda *a: None)
+    import pytest
+    with pytest.raises(t.TailorError):
+        t.tailor({"title": "Data Analyst", "company": "Acme", "location": "", "description": "d"},
+                 BASE, "Asha Rao")

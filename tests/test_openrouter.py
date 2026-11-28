@@ -75,6 +75,15 @@ def test_bad_json_redoes_only_that_call_locally(env):
     assert llm._cloud_down is None
 
 
+def test_an_answer_that_ignores_the_schema_is_redone_locally(env):
+    answers, local = env
+    schema = {"type": "object", "required": ["score", "reasons"]}
+    answers += [ok('{"score": 80}'), ok('{"score": 80, "reasons": []}')]
+    assert llm.ask_json("s", "u", schema) == {"from": "local"}
+    assert llm.ask_json("s", "u", schema) == {"score": 80, "reasons": []}
+    assert llm._cloud_down is None
+
+
 def test_alert_emails_are_read_locally(env):
     answers, local = env
     assert llm.email_model() == "spark"
