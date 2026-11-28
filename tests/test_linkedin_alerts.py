@@ -176,3 +176,10 @@ def test_new_jobs_are_keyword_filtered_before_any_lookup(env, monkeypatch):
     la.fetch(KeywordCfg(), log=lambda *_: None)      # the card is a Business Analyst job in Gurugram
     job = db.get(db.connect(), "linkedin:4492789728")
     assert job["status"] == "filtered" and looked_up == []
+
+
+def test_job_link_uses_the_working_search_page_format():
+    assert la.job_link("https://www.linkedin.com/jobs/view/4493815993/") == \
+        "https://www.linkedin.com/jobs/search-results/?currentJobId=4493815993"
+    assert la.job_link("https://boards.greenhouse.io/acme/jobs/123") == "https://boards.greenhouse.io/acme/jobs/123"
+    assert la.job_link("") == ""

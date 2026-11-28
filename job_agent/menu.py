@@ -21,6 +21,7 @@ from rich.table import Table
 from . import db, llm, mailer, pipeline, resume, settings, ui
 from .config import OUTPUT_DIR, ROOT, load_config
 from .models import Job
+from .sources.linkedin_alerts import job_link
 
 console = Console(highlight=False)
 
@@ -135,7 +136,7 @@ def _start_applying(r) -> None:
     """Open the job page and show the tailored resume, ready to drag into the upload box."""
     console.print("[bold]Opening the job page and your tailored resume…[/]")
     if r["url"]:
-        _open(r["url"])
+        _open(job_link(r["url"]))
     if r["resume_pdf"] and Path(r["resume_pdf"]).exists():
         _reveal(r["resume_pdf"])
         console.print(f"[dim]Upload this file when the site asks for a resume: {escape(r['resume_pdf'])}[/]")
@@ -373,7 +374,7 @@ def _print_job(r) -> None:
              f"Status: [{STYLE.get(s, 'white')}]{LABEL.get(s, s)}[/]"
              + (f"   Score: [bold]{r['score']}[/]/100" if r["score"] is not None else "")]
     if r["url"]:
-        lines.append(f"Link: {escape(r['url'])}")
+        lines.append(f"Link: {escape(job_link(r['url']))}")
     if r["apply_email"]:
         lines.append(f"Apply email: [green]{escape(r['apply_email'])}[/]")
     if r["resume_pdf"]:
@@ -429,7 +430,7 @@ def _job_detail(cfg, job_id: str) -> None:
         if choice == "o":
             _open(r["resume_pdf"])
         elif choice == "l":
-            _open(r["url"])
+            _open(job_link(r["url"]))
         elif choice == "p":
             text = _read_multiline("Job description:")
             if not text:
