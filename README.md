@@ -150,7 +150,12 @@ journalctl --user -u job-agent -n 100     # see the last run
 
 Runs on local models through Ollama by default, so it costs nothing: `llm.model` scores,
 tailors and fact-checks, and `llm.email_model` is only a backup for alert emails in an
-unfamiliar layout. Set `llm.provider: claude` to use `claude-opus-5-5` instead (needs
+unfamiliar layout. Set `llm.provider: openrouter` (with `OPENROUTER_API_KEY` in `.env`) to send
+scoring, tailoring and fact-checking to the cloud. By default `llm.openrouter_model` is
+`openrouter/free`, which lets OpenRouter pick a free model for each request (50 requests a day,
+about 12-15 jobs). A busy model is retried twice;
+when the daily limit or credit runs out, the rest of the run uses `llm.model` locally, and alert
+emails are always read locally. Set `llm.provider: claude` to use `claude-opus-5-5` instead (needs
 `ANTHROPIC_API_KEY`). With Claude, jobs dropped by the keyword prefilter cost nothing. Scoring a job
 is one short call. Tailoring is two or three calls (tailor, verify, maybe one retry), only
 for jobs above `min_score`. The base resume is cached across calls. Keep the prefilter tight

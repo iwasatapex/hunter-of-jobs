@@ -2,7 +2,7 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
-from . import db, mailer, matcher, render, ui
+from . import db, llm, mailer, matcher, render, ui
 from .config import OUTPUT_DIR, Config
 from .llm import LLMError
 from .sources import fetch_all
@@ -127,6 +127,7 @@ def run(cfg: Config, base: dict, *, send: bool, fetch: bool = True, limit: int |
     log = log or ui.step
     conn = db.connect()
     counts: dict[str, int] = {}
+    llm.reset_cloud()  # every run tries OpenRouter again, even after it stopped in an earlier one
 
     if fetch:
         log("Fetching jobs…")

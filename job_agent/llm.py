@@ -2,11 +2,16 @@
 
 - provider: ollama  -> a local model through Ollama (default; free, private, slower)
 - provider: claude  -> the Claude API (needs ANTHROPIC_API_KEY)
+- provider: openrouter -> a cloud model through OpenRouter (needs OPENROUTER_API_KEY). When
+  OpenRouter stops answering (daily free limit, no credit, rate limit, outage), the rest of the
+  run uses the local Ollama model instead.
 
 Both backends enforce the JSON schema during decoding, so callers always get the shape they asked for.
 """
 
 import json
+import os
+import re
 import time
 
 import requests
@@ -24,10 +29,12 @@ _settings = {
     "model": "ornith:35b",
     "email_model": "hf.co/XHToken/Spark-X2.6-4B-GGUF:Q8_0",   # reads alert emails; "" = same as model
     "ollama_url": "http://localhost:11434",
+    "openrouter_model": "openrouter/free",  # OpenRouter picks a free model per request
     "num_ctx": 16384,
     "think": False,
 }
 _claude_client = None
+_cloud_down: str | None = None  # why OpenRouter stopped answering in this run; local model from then on
 
 
 class LLMError(RuntimeError):
@@ -43,7 +50,9 @@ def configure(cfg) -> None:
 
 def max_posting_chars() -> int:
     """How much of a job posting to send. Local models get less, to fit num_ctx and keep runs fast."""
-    return 40000 if _settings["provider"] == "claude" else min(24000, int(_settings["num_ctx"]) * 3 // 2)
+    if _settings["provider"] == "claude" or (_settings["provider"] == "openrouter" and not _cloud_down):
+        return 40000
+    return min(24000, int(_settings["num_ctx"]) * 3 // 2)
 
 
 def email_model() -> str | None:
@@ -51,6 +60,8 @@ def email_model() -> str | None:
     if _settings["provider"] == "claude":
         return None
     name = str(_settings.get("email_model") or "").strip()
+    if _settings["provider"] == "openrouter":  # alert emails stay local: they'd use up the daily cloud limit
+        return name or str(_settings["model"])
     return name if name and name != _settings["model"] else None
 
 
@@ -58,6 +69,9 @@ def describe() -> str:
     if _settings["provider"] == "claude":
         return CLAUDE_MODEL
     em = email_model()
+    if _settings["provider"] == "openrouter":
+        return (f"{_settings['openrouter_model']} (OpenRouter), then {_settings['model']} (Ollama) if it stops"
+                + (f", emails read by {em}" if em else ""))
     return f"{_settings['model']} (Ollama)" + (f", emails read by {em}" if em else "")
 
 
@@ -66,6 +80,13 @@ def ask_json(system: str, user: str, schema: dict, *, effort: str = "medium",
     """`model` overrides the Ollama model for this call (ignored for Claude)."""
     if _settings["provider"] == "claude":
         return _ask_claude(system, user, schema, effort, max_tokens)
+    if _settings["provider"] == "openrouter" and not model and not _cloud_down:
+        try:
+            return _ask_openrouter(system, user, schema, label)
+        except CloudDown as e:
+            _switch_to_local(str(e))
+        except LLMError as e:  # a bad answer from the cloud model: redo just this call locally
+            ui.warn(f"  ☁ {e}; redoing this step with the local model")
     return _ask_ollama(system, user, schema, label, model or _settings["model"])
 
 
@@ -164,6 +185,91 @@ def _ask_ollama(system: str, user: str, schema: dict, label: str = "", model: st
         return json.loads(text)
     except json.JSONDecodeError as e:
         raise LLMError(f"Local model returned invalid JSON: {e}; got {text[:200]!r}") from e
+
+
+# ---------------------------------------------------------------- OpenRouter
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+RETRIES = 2  # extra tries for a busy model before giving the run to the local one
+
+
+class CloudDown(LLMError):
+    """OpenRouter can't be used for the rest of this run."""
+
+
+def _switch_to_local(reason: str) -> None:
+    global _cloud_down
+    _cloud_down = reason
+    ui.warn(f"  ☁ OpenRouter stopped: {reason}. Using the local model ({_settings['model']}) for the rest of this run.")
+
+
+def reset_cloud() -> None:
+    """Try OpenRouter again (each run starts with it)."""
+    global _cloud_down
+    _cloud_down = None
+
+
+def _json_text(text: str) -> str:
+    """Some models wrap JSON in ```json fences even when asked for a schema."""
+    m = re.search(r"```(?:json)?\s*(.*?)\s*```", text, re.S)
+    return m.group(1) if m else text.strip()
+
+
+def _ask_openrouter(system: str, user: str, schema: dict, label: str = "") -> dict:
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not key:
+        raise CloudDown("OPENROUTER_API_KEY is not set in .env")
+    model = _settings["openrouter_model"]
+    body = {
+        "model": model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "response_format": {"type": "json_schema", "json_schema": {"name": "result", "strict": True, "schema": schema}},
+        "provider": {"require_parameters": True},  # only providers that enforce the schema
+        "temperature": 0.2,
+    }
+    started = time.time()
+    ui.stream_start(f"{label} · {model}" if label else model)
+    data = {}
+    try:
+        for attempt in range(1, RETRIES + 2):
+            try:
+                r = requests.post(OPENROUTER_URL, json=body, timeout=(15, 600),
+                                  headers={"Authorization": f"Bearer {key}", "X-Title": "Hunter of Jobs"})
+            except requests.RequestException as e:
+                raise CloudDown(f"couldn't reach OpenRouter ({type(e).__name__})") from e
+            try:
+                data = r.json()
+            except ValueError:
+                data = {}
+            err = data.get("error") or {}
+            if r.status_code == 200 and not err:
+                break
+            code = err.get("code") or r.status_code
+            msg = str(err.get("message") or r.text[:200])
+            # A busy free model answers 429 / 5xx for a moment: wait and retry. The daily free limit,
+            # no credit (402), a bad key (401/403) or an unknown model (404) won't fix themselves.
+            daily = "per-day" in msg.lower() or r.headers.get("X-RateLimit-Remaining") == "0"
+            transient = (code == 429 and not daily) or (isinstance(code, int) and code >= 500)
+            if transient and attempt <= RETRIES:
+                wait = r.headers.get("Retry-After", "")
+                time.sleep(min(float(wait) if wait.replace(".", "", 1).isdigit() else 8.0 * attempt, 30.0))
+                continue
+            if code in (401, 402, 403, 404, 408, 429) or (isinstance(code, int) and code >= 500):
+                raise CloudDown(("daily free limit reached" if daily else f"HTTP {code}") + f": {msg[:160]}")
+            raise LLMError(f"OpenRouter error {code}: {msg[:200]}")
+        choice = (data.get("choices") or [{}])[0]
+        text = ((choice.get("message") or {}).get("content") or "")
+        ui.stream(text)
+        if data.get("model") and data["model"] != model:  # a router (openrouter/free) chose this one
+            ui.stream(f"\n[answered by {data['model']}]")
+    finally:
+        ui.stream_end(time.time() - started, (data.get("usage") or {}).get("completion_tokens"))
+    if choice.get("finish_reason") == "length":
+        raise LLMError("OpenRouter output was cut off")
+    try:
+        return json.loads(_json_text(text))
+    except json.JSONDecodeError as e:
+        raise LLMError(f"OpenRouter model returned invalid JSON: {e}") from e
 
 
 # ---------------------------------------------------------------- Claude

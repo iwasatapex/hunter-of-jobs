@@ -678,8 +678,11 @@ def _ollama_names(cfg) -> list[str]:
 def _choose_model(cfg) -> None:
     while True:
         cfg = _reload()
-        claude = cfg.get("llm.provider", "ollama") == "claude"
-        main = llm.CLAUDE_MODEL if claude else str(cfg.get("llm.model", ""))
+        provider = cfg.get("llm.provider", "ollama")
+        claude = provider == "claude"
+        main = (llm.CLAUDE_MODEL if claude else
+                f"{cfg.get('llm.openrouter_model', '')} via OpenRouter, then {cfg.get('llm.model', '')} locally"
+                if provider == "openrouter" else str(cfg.get("llm.model", "")))
         items = [("1", "Main model", f"{main}  (scores jobs, tailors resumes, fact-checks)")]
         if not claude:
             em = str(cfg.get("llm.email_model", "") or "")
@@ -702,6 +705,10 @@ def _pick_main_model(cfg) -> None:
              for i, n in enumerate(names, 1)]
     items.append((str(len(names) + 1), f"Claude ({llm.CLAUDE_MODEL})",
                   "API, needs ANTHROPIC_API_KEY in .env" + ("  ← in use" if provider == "claude" else "")))
+    cloud = str(cfg.get("llm.openrouter_model", "") or llm._settings["openrouter_model"])
+    items.append((str(len(names) + 2), f"OpenRouter ({escape(cloud)})",
+                  f"cloud, then {cfg.get('llm.model', '')} locally when it stops"
+                  + ("  ← in use" if provider == "openrouter" else "")))
     console.print("\n[bold]Main model[/] [dim](scores jobs, tailors resumes and fact-checks them; also "
                   "reads alert emails unless an email-reading model is set)[/]")
     _menu(items + [("b", "Back", "")])
@@ -711,6 +718,12 @@ def _pick_main_model(cfg) -> None:
     if int(c) <= len(names):
         settings.set_value("llm", "provider", "ollama")
         settings.set_value("llm", "model", names[int(c) - 1])
+    elif int(c) == len(names) + 2:
+        if not os.environ.get("OPENROUTER_API_KEY"):
+            console.print("[yellow]There's no OPENROUTER_API_KEY in .env yet; add it before the next run.[/]")
+        model = _text("OpenRouter model id", cloud)
+        settings.set_value("llm", "provider", "openrouter")
+        settings.set_value("llm", "openrouter_model", model)
     else:
         if not os.environ.get("ANTHROPIC_API_KEY"):
             console.print("[yellow]There's no ANTHROPIC_API_KEY in .env yet; add it before the next run.[/]")

@@ -6,7 +6,11 @@ candidate:
   notes: "Open to remote or hybrid. Authorized to work in India. Notice period 30 days."
 
 llm:
-  provider: ollama          # ollama (local, free) or claude (needs ANTHROPIC_API_KEY in .env)
+  provider: ollama          # ollama (local, free), claude (needs ANTHROPIC_API_KEY in .env), or
+                            # openrouter (cloud, needs OPENROUTER_API_KEY; uses `model` below locally
+                            # once OpenRouter stops answering, e.g. the free tier's 50 requests a day)
+  openrouter_model: "openrouter/free"   # OpenRouter picks a free model per request; or name one from
+                                        # openrouter.ai/models, or "openrouter/auto" (paid models, needs credit)
   model: "ornith:35b"       # scores jobs, tailors resumes, fact-checks; ignored for claude
   email_model: "hf.co/XHToken/Spark-X2.6-4B-GGUF:Q8_0"   # backup only: reads an alert email whose layout the built-in reader doesn't know
   num_ctx: 16384            # context window for the local model; raise if outputs get cut off
