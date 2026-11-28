@@ -136,3 +136,7 @@ for jobs above `min_score`. The base resume is cached across calls. Keep the pre
 ```bash
 .venv/bin/pip install pytest && .venv/bin/python -m pytest -q
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
